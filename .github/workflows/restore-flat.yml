@@ -1,0 +1,57 @@
+name: Restore TwinAI source folders
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Restore original folders
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+
+          mapping = Path("00_FILE_MAP.txt")
+          if not mapping.exists():
+              raise SystemExit("File map not found")
+
+          changed = False
+          for line in mapping.read_text(encoding="utf-8").splitlines():
+              parts = [p.strip() for p in line.split("|")]
+              if len(parts) < 2:
+                  continue
+              flat, target = parts[0], parts[1]
+              if flat == target or target == "Исходный путь":
+                  continue
+              src, dst = Path(flat), Path(target)
+              if src.is_file():
+                  dst.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(src, dst)
+                  src.unlink()
+                  print(f"Restored: {target}")
+                  changed = True
+
+          if changed:
+              mapping.unlink(missing_ok=True)
+          PY
+
+      - name: Save restored project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Restore TwinAI project folders"
+            git push
+          fi
