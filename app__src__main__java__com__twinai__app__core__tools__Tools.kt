@@ -1,0 +1,199 @@
+package com.twinai.app.core.tools
+
+import android.content.Context
+import com.twinai.app.DeviceDiagnostics
+import com.twinai.app.core.agent.AgentTool
+import com.twinai.app.core.agent.ToolResult
+import com.twinai.app.core.memory.LocalMemoryStore
+import org.json.JSONObject
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** All file tools are confined to this root (the projects folder). Symlink/.. escapes are rejected. */
+class Sandbox(root: File) {
+    val root: File = root.apply { mkdirs() }.canonicalFile
+    fun resolve(rel: String): File {
+        val f = File(root, rel).canonicalFile
+        require(f.path == root.path || f.path.startsWith(root.path + File.separator)) { "Путь вне песочницы" }
+        return f
+    }
+}
+
+private fun args(input: String): JSONObject = runCatching { JSONObject(input) }.getOrElse { JSONObject() }
+
+class ListFilesTool(private val sb: Sandbox) : AgentTool {
+    override val name = "list_files"
+    override val description = """list_files {"path":"."} — список файлов проекта"""
+    override val requiresApproval = false
+    override suspend fun execute(input: String): ToolResult {
+        val dir = sb.resolve(args(input).optString("path", "."))
+        if (!dir.isDirectory) return ToolResult(false, "Не папка")
+        val lines = dir.listFiles().orEmpty().sortedBy { it.name }.take(200)
+            .map { (if (it.isDirectory) "[dir] " else "") + it.name + (if (it.isFile) " (${it.length()} B)" else "") }
+        return ToolResult(true, "${lines.size} элементов", lines.joinToString("\n"))
+    }
+}
+
+class ReadFileTool(private val sb: Sandbox) : AgentTool {
+    override val name = "read_file"
+    override val description = """read_file {"path":"a/b.kt"} — прочитать текстовый файл"""
+    override val requiresApproval = false
+    override suspend fun execute(input: String): ToolResult {
+        val f = sb.resolve(args(input).optString("path"))
+        if (!f.isFile) return ToolResult(false, "Файл не найден")
+        return ToolResult(true, "Прочитано ${f.length()} байт", f.readText().take(20_000))
+    }
+}
+
+class WriteFileTool(private val sb: Sandbox) : AgentTool {
+    override val name = "write_file"
+    override val description = """write_file {"path":"a/b.kt","content":"..."} — создать/перезаписать файл (нужно подтверждение)"""
+    override val requiresApproval = true
+    override suspend fun execute(input: String): ToolResult {
+        val a = args(input)
+        val content = a.optString("content")
+        if (content.length > 200_000) return ToolResult(false, "Файл слишком большой")
+        val f = sb.resolve(a.optString("path"))
+        f.parentFile?.mkdirs()
+        f.writeText(content)
+        return ToolResult(true, "Записано ${content.length} символов в ${f.name}")
+    }
+}
+
+class ZipProjectTool(private val sb: Sandbox) : AgentTool {
+    override val name = "zip_project"
+    override val description = """zip_project {"path":"myproject"} — упаковать папку в ZIP в _exports (нужно подтверждение)"""
+    override val requiresApproval = true
+    override suspend fun execute(input: String): ToolResult {
+        val dir = sb.resolve(args(input).optString("path"))
+        if (!dir.isDirectory || dir == sb.root) return ToolResult(false, "Укажите подпапку проекта")
+        val out = sb.resolve("_exports/${dir.name}.zip")
+        out.parentFile?.mkdirs()
+        var count = 0
+        ZipOutputStream(out.outputStream()).use { zip ->
+            dir.walkTopDown().filter { it.isFile }.forEach { file ->
+                zip.putNextEntry(ZipEntry(file.relativeTo(dir).path.replace(File.separatorChar, '/')))
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+                count++
+            }
+        }
+        return ToolResult(true, "Создан _exports/${dir.name}.zip, файлов: $count")
+    }
+}
+
+class RememberTool(private val memory: LocalMemoryStore) : AgentTool {
+    override val name = "remember"
+    override val description = """remember {"text":"..."} — сохранить факт в долговременную память"""
+    override val requiresApproval = false
+    override suspend fun execute(input: String): ToolResult {
+        val t = args(input).optString("text")
+        if (t.isBlank()) return ToolResult(false, "Пустой текст")
+        memory.add(t, "agent")
+        return ToolResult(true, "Сохранено")
+    }
+}
+
+class RecallTool(private val memory: LocalMemoryStore) : AgentTool {
+    override val name = "recall"
+    override val description = """recall {"query":"..."} — поиск по памяти"""
+    override val requiresApproval = false
+    override suspend fun execute(input: String): ToolResult {
+        val hits = memory.search(args(input).optString("query"), 5)
+        return ToolResult(true, "Найдено ${hits.size}", hits.joinToString("\n") { "- ${it.text}" })
+    }
+}
+
+class DeviceStatusTool(private val context: Context) : AgentTool {
+    override val name = "device_status"
+    override val description = "device_status {} — батарея, температура, RAM, память телефона"
+    override val requiresApproval = false
+    override suspend fun execute(input: String): ToolResult {
+        val s = DeviceDiagnostics.read(context)
+        val text = "Батарея ${s.batteryPercent}%, зарядка=${s.isCharging}, температура=${s.temperatureC ?: "н/д"}°C, " +
+            "RAM свободно ${s.ramAvailableMb}/${s.ramTotalMb} МБ, хранилище свободно ${"%.1f".format(s.storageFreeGb)} ГБ"
+        return ToolResult(true, text, text)
+    }
+}
+
+class SaveKnowledgeTool(private val kb: com.twinai.app.core.memory.KnowledgeBase) : AgentTool {
+    override val name = "save_knowledge"
+    override val description = """save_knowledge {"name":"notes.md","text":"..."} — сохранить документ в базу знаний"""
+    override val requiresApproval = false
+    override suspend fun execute(input: String): ToolResult {
+        val a = args(input)
+        if (a.optString("text").isBlank()) return ToolResult(false, "Пустой текст")
+        val n = kb.save(a.optString("name", "note.txt"), a.optString("text"))
+        return ToolResult(true, "Сохранено в базе знаний: $n")
+    }
+}
+
+class SearchKnowledgeTool(private val kb: com.twinai.app.core.memory.KnowledgeBase) : AgentTool {
+    override val name = "search_knowledge"
+    override val description = """search_knowledge {"query":"..."} — поиск по базе знаний (документы, код)"""
+    override val requiresApproval = false
+    override suspend fun execute(input: String): ToolResult {
+        val hits = kb.search(args(input).optString("query"), 3)
+        return ToolResult(true, "Найдено ${hits.size}", hits.joinToString("\n---\n") { "[${it.file}]\n${it.snippet}" })
+    }
+}
+
+class WebFetchTool : AgentTool {
+    override val name = "web_fetch"
+    override val description = """web_fetch {"url":"https://..."} — загрузить текст веб-страницы (нужно подтверждение, нужен интернет)"""
+    override val requiresApproval = true
+    override suspend fun execute(input: String): ToolResult {
+        val url = args(input).optString("url")
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return ToolResult(false, "Нужен http(s) адрес")
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 8000
+        c.readTimeout = 12000
+        c.setRequestProperty("User-Agent", "TwinAI/0.3")
+        if (c.responseCode !in 200..299) return ToolResult(false, "HTTP ${c.responseCode}")
+        val raw = c.inputStream.use { it.readBytes().take(300_000).toByteArray() }.toString(Charsets.UTF_8)
+        val text = raw.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
+            .replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim().take(8000)
+        return ToolResult(true, "Загружено ${text.length} символов", text)
+    }
+}
+
+class BackupTool(private val backup: com.twinai.app.core.memory.BackupManager) : AgentTool {
+    override val name = "backup"
+    override val description = "backup {} — резервная копия памяти и базы знаний на Складе"
+    override val requiresApproval = false
+    override suspend fun execute(input: String): ToolResult {
+        val f = backup.create()
+        return ToolResult(true, "Создана копия ${f.name} (${f.length()} B)")
+    }
+}
+
+class RestoreTool(private val backup: com.twinai.app.core.memory.BackupManager) : AgentTool {
+    override val name = "restore_latest"
+    override val description = "restore_latest {} — восстановить память и знания из последней копии (нужно подтверждение)"
+    override val requiresApproval = true
+    override suspend fun execute(input: String): ToolResult {
+        val n = backup.restoreLatest()
+        return if (n < 0) ToolResult(false, "Резервных копий нет") else ToolResult(true, "Восстановлено файлов: $n")
+    }
+}
+
+class BatteryAdviceTool(private val context: Context) : AgentTool {
+    override val name = "battery_advice"
+    override val description = "battery_advice {} — анализ батареи, температуры, RAM и эвристика подозрительных «ускорителей» (только советы, удаление вручную)"
+    override val requiresApproval = false
+    override suspend fun execute(input: String): ToolResult {
+        val s = DeviceDiagnostics.read(context)
+        val a = com.twinai.app.BatteryAdvisor.analyze(context, s)
+        val body = buildString {
+            appendLine(a.summary)
+            a.actions.forEach { appendLine("• $it") }
+            if (a.suspectPackages.isNotEmpty()) {
+                appendLine("Подозрительные по имени приложения:")
+                a.suspectPackages.forEach { appendLine("- $it") }
+            }
+            appendLine("Удаление приложений — только через системный экран Android с вашего согласия.")
+        }
+        return ToolResult(true, a.summary, body)
+    }
+}

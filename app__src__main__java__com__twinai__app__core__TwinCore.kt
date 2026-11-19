@@ -1,0 +1,108 @@
+package com.twinai.app.core
+
+import android.content.Context
+import com.twinai.app.LocalAgentStore
+import com.twinai.app.core.agent.AgentRunner
+import com.twinai.app.core.agent.AgentTask
+import com.twinai.app.core.agent.ApprovalGate
+import com.twinai.app.core.agent.TaskQueueStore
+import com.twinai.app.core.agent.ToolRegistry
+import com.twinai.app.core.ai.ChatMessage
+import com.twinai.app.core.ai.LlamaServerModel
+import com.twinai.app.core.ai.NativeLlama
+import com.twinai.app.core.ai.ModelDownloader
+import com.twinai.app.core.ai.OfflineModel
+import com.twinai.app.core.ai.TextModel
+import com.twinai.app.core.memory.LocalMemoryStore
+import com.twinai.app.core.memory.ChatArchive
+import com.twinai.app.core.memory.SkillLibrary
+import com.twinai.app.core.tools.*
+import kotlinx.coroutines.runBlocking
+
+/** The single TwinAI brain. Used by the local UI and by the Master server for remote clients. */
+class TwinCore private constructor(private val appContext: Context) {
+    private val prefs = appContext.getSharedPreferences("twinai_core", Context.MODE_PRIVATE)
+    val store = LocalAgentStore(appContext)
+    val memory = LocalMemoryStore(appContext)
+    val chatArchive = ChatArchive(appContext)
+    val skills = SkillLibrary(appContext)
+    private val conversationId = prefs.getString("active_conversation_id", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("active_conversation_id", it).apply() }
+    val journal = TaskQueueStore(appContext)
+    val gate = ApprovalGate()
+    private val sandbox = Sandbox(store.projects)
+    val knowledge = com.twinai.app.core.memory.KnowledgeBase(store.knowledge)
+    private val backups = com.twinai.app.core.memory.BackupManager(store.memory.parentFile!!)
+    private val tools = ToolRegistry(listOf(
+        ListFilesTool(sandbox), ReadFileTool(sandbox), WriteFileTool(sandbox), ZipProjectTool(sandbox),
+        RememberTool(memory), RecallTool(memory), DeviceStatusTool(appContext),
+        SaveKnowledgeTool(knowledge), SearchKnowledgeTool(knowledge), WebFetchTool(), BackupTool(backups), RestoreTool(backups), BatteryAdviceTool(appContext),
+    ))
+    private val history = ArrayList<ChatMessage>().apply { chatArchive.recent(20).forEach { add(ChatMessage(it.optString("role"), it.optString("content"))) } }
+
+    var role: String
+        get() = prefs.getString("role", "master") ?: "master"
+        set(v) { prefs.edit().putString("role", v).apply() }
+    var modelUrl: String
+        get() = prefs.getString("model_url", "http://127.0.0.1:8080") ?: "http://127.0.0.1:8080"
+        set(v) { prefs.edit().putString("model_url", v.trim().trimEnd('/')).apply() }
+
+    fun listProjectFiles(): List<String> = sandbox.root.walkTopDown().filter { it.isFile }.take(200)
+        .map { it.relativeTo(sandbox.root).path + " (${it.length()} B)" }.toList()
+
+    fun model(): TextModel = if (ModelDownloader.isDownloaded(appContext)) NativeLlama(ModelDownloader.modelFile(appContext)) else LlamaServerModel(modelUrl)
+    fun modelReady(): Boolean = model().isReady()
+    fun modelAvailable(): Boolean = if (ModelDownloader.isDownloaded(appContext)) true else LlamaServerModel(modelUrl).isReady()
+
+    private val systemPrompt = "Ты — TwinAI, личный ИИ-помощник с женским образом и спокойной профессиональной манерой общения в духе футуристического персонального ассистента. Отвечай по-русски, естественно и честно. Не утверждай, что выполнила действие, пока инструмент не подтвердил результат. Если не знаешь — так и скажи."
+
+    @Synchronized
+    fun chat(userText: String, onToken: (String) -> Unit = {}): String {
+        val trimmed = userText.trim()
+        if (trimmed.lowercase().startsWith("запомни")) {
+            val fact = trimmed.drop(7).trimStart(' ', ':', '-', ',')
+            if (fact.isBlank()) return "Что запомнить?"
+            memory.add(fact, "chat")
+            return "Запомнил на Складе: $fact"
+        }
+        val m = model()
+        if (!m.isReady()) return OfflineModel.NOTICE
+        val text = com.twinai.app.core.agent.AgentSafety.validatePrompt(userText)
+        val mem = (memory.search(text, 3).map { "- ${it.text}" } +
+            knowledge.search(text, 2).map { "- [${it.file}] ${it.snippet.take(500)}" } +
+            chatArchive.search(text, 3).map { "- Из прошлого разговора: ${it.optString("content").take(500)}" } +
+            skills.relevant(text, 5).map { "- Методика ${it.optString("name")}: ${it.optString("instructions").take(1200)}" }).joinToString("\n")
+        val msgs = ArrayList<ChatMessage>()
+        msgs += ChatMessage("system", if (mem.isBlank()) systemPrompt else "$systemPrompt\nИз памяти пользователя:\n$mem")
+        msgs.addAll(history.takeLast(10))
+        msgs += ChatMessage("user", text)
+        val answer = m.complete(msgs, onToken)
+        history += ChatMessage("user", text)
+        history += ChatMessage("assistant", answer)
+        chatArchive.append(conversationId, "user", text)
+        chatArchive.append(conversationId, "assistant", answer)
+        while (history.size > 20) history.removeAt(0)
+        return answer
+    }
+
+    fun teachSkill(name: String, instructions: String, tags: String = ""): String =
+        skills.teach(name, instructions, tags)
+
+    fun runTask(prompt: String, onEvent: (String) -> Unit = {}): AgentTask {
+        val runner = AgentRunner(model(), tools, gate) { q ->
+            (memory.search(q, 3).map { "- ${it.text}" } +
+                knowledge.search(q, 2).map { "- [${it.file}] ${it.snippet.take(500)}" } +
+                chatArchive.search(q, 3).map { "- Из прошлого разговора: ${it.optString("content").take(500)}" } +
+                skills.relevant(q, 5).map { "- Методика ${it.optString("name")}: ${it.optString("instructions").take(1200)}" })
+                .joinToString("\n")
+        }
+        val task = runBlocking { runner.run(prompt, onEvent) }
+        journal.save(task)
+        return task
+    }
+
+    companion object {
+        @Volatile private var instance: TwinCore? = null
+        fun get(context: Context): TwinCore =
+            instance ?: synchronized(this) { instance ?: TwinCore(context.applicationContext).also { instance = it } }
+    }
+}

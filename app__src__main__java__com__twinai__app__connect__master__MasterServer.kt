@@ -1,0 +1,230 @@
+package com.twinai.app.connect.master
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import com.twinai.app.DeviceDiagnostics
+import com.twinai.app.core.TwinCore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+
+/**
+ * Minimal HTTP/1.1 server for the paired Client phone. Plain HTTP: use only on a trusted local Wi-Fi.
+ * TLS is NOT implemented yet (see docs/MASTER_CLIENT_PROTOCOL.md).
+ */
+class MasterServer(private val context: Context, private val core: TwinCore, val port: Int = 8765) {
+    private val tokens = context.getSharedPreferences("twinai_master_tokens", Context.MODE_PRIVATE)
+    private val rng = SecureRandom()
+    private val pool = Executors.newCachedThreadPool()
+    @Volatile private var server: ServerSocket? = null
+    @Volatile var pairingCode: String? = null; private set
+    @Volatile private var pairingExpires = 0L
+    @Volatile private var failedPairings = 0
+    @Volatile private var lockedUntil = 0L
+
+    val running: Boolean get() = server?.isClosed == false
+    fun pairedCount(): Int = tokens.all.size
+
+    fun newPairingCode(): String {
+        val code = (100000 + rng.nextInt(900000)).toString()
+        pairingCode = code
+        pairingExpires = System.currentTimeMillis() + 5 * 60_000
+        failedPairings = 0
+        return code
+    }
+
+    fun revokeAll() { tokens.edit().clear().apply() }
+
+    @Volatile private var starting = false
+    @Volatile private var nsdManager: NsdManager? = null
+    @Volatile private var nsdRegistration: NsdManager.RegistrationListener? = null
+
+    /** Binds the port off the main thread (network work on the UI thread is forbidden on Android). */
+    fun start() {
+        if (running || starting) return
+        starting = true
+        pool.execute {
+            val s = try { ServerSocket(port) } catch (e: Exception) { starting = false; return@execute }
+            server = s
+            starting = false
+            advertiseOnLocalNetwork()
+            while (!s.isClosed) {
+                val sock = try { s.accept() } catch (e: Exception) { break }
+                pool.execute { runCatching { handle(sock) }; runCatching { sock.close() } }
+            }
+        }
+    }
+
+    private fun advertiseOnLocalNetwork() {
+        val manager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return
+        val info = NsdServiceInfo().apply {
+            serviceName = MasterServiceContract.NSD_SERVICE_NAME
+            serviceType = MasterServiceContract.NSD_SERVICE_TYPE
+            port = this@MasterServer.port
+        }
+        val registration = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) = Unit
+            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
+            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) = Unit
+            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
+        }
+        nsdManager = manager
+        nsdRegistration = registration
+        runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, registration) }
+    }
+
+    fun stop() {
+        runCatching { server?.close() }
+        server = null
+        val manager = nsdManager
+        val registration = nsdRegistration
+        nsdRegistration = null
+        nsdManager = null
+        if (manager != null && registration != null) runCatching { manager.unregisterService(registration) }
+    }
+
+    private fun sha(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun authorized(headers: Map<String, String>): Boolean {
+        val bearer = headers["authorization"]?.removePrefix("Bearer ")?.trim() ?: return false
+        val h = sha(bearer).toByteArray()
+        return tokens.all.keys.any { MessageDigest.isEqual(it.toByteArray(), h) }
+    }
+
+    private fun readLine(input: BufferedInputStream): String? {
+        val sb = StringBuilder()
+        while (sb.length < 8192) {
+            val b = input.read()
+            if (b < 0) return if (sb.isEmpty()) null else sb.toString()
+            if (b == '\n'.code) return sb.toString().trimEnd('\r')
+            sb.append(b.toChar())
+        }
+        return null
+    }
+
+    private fun handle(sock: Socket) {
+        sock.soTimeout = 15_000
+        val input = BufferedInputStream(sock.getInputStream())
+        val out = sock.getOutputStream()
+        val first = readLine(input) ?: return
+        val parts = first.split(" ")
+        if (parts.size < 2) return
+        val method = parts[0]
+        val path = parts[1].substringBefore('?')
+        val headers = HashMap<String, String>()
+        while (true) {
+            val line = readLine(input) ?: return
+            if (line.isEmpty()) break
+            val i = line.indexOf(':')
+            if (i > 0) headers[line.substring(0, i).lowercase()] = line.substring(i + 1).trim()
+        }
+        val len = headers["content-length"]?.toIntOrNull() ?: 0
+        if (len < 0 || len > 1_000_000) return respond(out, 413, JSONObject().put("error", "too large"))
+        val buf = ByteArray(len)
+        var off = 0
+        while (off < len) { val n = input.read(buf, off, len - off); if (n < 0) return; off += n }
+        val body = runCatching { JSONObject(String(buf, Charsets.UTF_8).ifBlank { "{}" }) }.getOrElse { JSONObject() }
+
+        if (method == "POST" && path == MasterServiceContract.PAIRING_ROUTE) return pair(out, body)
+        if (!authorized(headers)) return respond(out, 401, JSONObject().put("error", "unauthorized"))
+
+        sock.soTimeout = 0
+        when {
+            method == "GET" && path == MasterServiceContract.STATUS_ROUTE -> respond(out, 200, JSONObject()
+                .put("api", MasterServiceContract.API_VERSION).put("model", core.model().label)
+                .put("modelReady", core.modelAvailable()))
+            method == "GET" && path == MasterServiceContract.DIAGNOSTICS_ROUTE -> {
+                val s = DeviceDiagnostics.read(context)
+                respond(out, 200, JSONObject().put("battery", s.batteryPercent).put("charging", s.isCharging)
+                    .put("tempC", s.temperatureC?.toDouble() ?: JSONObject.NULL)
+                    .put("ramFreeMb", s.ramAvailableMb).put("ramTotalMb", s.ramTotalMb).put("storageFreeGb", s.storageFreeGb))
+            }
+            method == "POST" && path == MasterServiceContract.CHAT_ROUTE -> stream(out, body.optString("message"))
+            method == "POST" && path == MasterServiceContract.TASK_ROUTE -> {
+                val t = core.runTask(body.optString("prompt"))
+                val steps = JSONArray()
+                t.steps.forEach { steps.put(JSONObject().put("title", it.title).put("status", it.status.name).put("result", it.resultSummary ?: "")) }
+                respond(out, 200, JSONObject().put("status", t.status.name).put("summary", t.finalSummary ?: "")
+                    .put("error", t.error ?: "").put("steps", steps))
+            }
+            method == "GET" && path == MasterServiceContract.HISTORY_ROUTE -> {
+                val arr = JSONArray()
+                core.chatArchive.recent(500).forEach { arr.put(it) }
+                respond(out, 200, JSONObject().put("messages", arr))
+            }
+            method == "GET" && path == MasterServiceContract.SKILLS_ROUTE -> {
+                val arr = JSONArray()
+                core.skills.list().forEach { arr.put(it) }
+                respond(out, 200, JSONObject().put("skills", arr))
+            }
+            method == "POST" && path == MasterServiceContract.SKILLS_ROUTE -> {
+                val name = body.optString("name")
+                val instructions = body.optString("instructions")
+                if (name.isBlank() || instructions.isBlank()) respond(out, 400, JSONObject().put("error", "name and instructions required"))
+                else respond(out, 200, JSONObject().put("id", core.teachSkill(name, instructions, body.optString("tags"))))
+            }
+            method == "GET" && path == MasterServiceContract.PROJECTS_ROUTE -> {
+                val arr = JSONArray(); core.listProjectFiles().forEach { arr.put(it) }
+                respond(out, 200, JSONObject().put("files", arr))
+            }
+            method == "GET" && path == MasterServiceContract.MEMORY_ROUTE -> {
+                val arr = JSONArray(); core.memory.list(100).forEach { arr.put(it.text) }
+                respond(out, 200, JSONObject().put("notes", arr))
+            }
+            method == "POST" && path == MasterServiceContract.MEMORY_ROUTE -> {
+                core.memory.add(body.optString("text"), "client"); respond(out, 200, JSONObject().put("ok", true))
+            }
+            else -> respond(out, 404, JSONObject().put("error", "not found"))
+        }
+    }
+
+    private fun pair(out: OutputStream, body: JSONObject) {
+        val now = System.currentTimeMillis()
+        if (now < lockedUntil) return respond(out, 429, JSONObject().put("error", "locked"))
+        val code = pairingCode
+        if (code == null || now > pairingExpires || body.optString("code") != code) {
+            if (++failedPairings >= 5) { lockedUntil = now + 60_000; failedPairings = 0; pairingCode = null }
+            return respond(out, 403, JSONObject().put("error", "bad code"))
+        }
+        val raw = ByteArray(32).also { rng.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        tokens.edit().putString(sha(raw), body.optString("device", "client").take(60)).apply()
+        pairingCode = null
+        respond(out, 200, JSONObject().put("token", raw))
+    }
+
+    private fun stream(out: OutputStream, message: String) {
+        out.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n".toByteArray())
+        out.flush()
+        fun send(o: JSONObject) { out.write(("data: $o\n\n").toByteArray(Charsets.UTF_8)); out.flush() }
+        try {
+            var streamed = false
+            val answer = core.chat(message) { tok -> streamed = true; send(JSONObject().put("t", tok)) }
+            if (!streamed && answer.isNotEmpty()) send(JSONObject().put("t", answer))
+        } catch (e: Exception) { send(JSONObject().put("error", e.message ?: "error")) }
+        send(JSONObject().put("done", true))
+    }
+
+    private fun respond(out: OutputStream, code: Int, json: JSONObject) {
+        val data = json.toString().toByteArray(Charsets.UTF_8)
+        val status = when (code) { 200 -> "OK"; 401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"; 413 -> "Payload Too Large"; 429 -> "Too Many Requests"; else -> "Error" }
+        out.write("HTTP/1.1 $code $status\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${data.size}\r\nConnection: close\r\n\r\n".toByteArray())
+        out.write(data); out.flush()
+    }
+
+    companion object {
+        @Volatile var current: MasterServer? = null
+        fun localIp(): String? = runCatching {
+            NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }
+                .firstOrNull { !it.isLoopbackAddress && it is java.net.Inet4Address && it.isSiteLocalAddress }?.hostAddress
+        }.getOrNull()
+    }
+}

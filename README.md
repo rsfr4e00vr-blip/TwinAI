@@ -1,0 +1,86 @@
+# TwinAI — Local-first Android AI Agent
+
+**Stage 5 · version 0.5.0**
+
+Один телефон (Склад / Master) хранит и запускает интеллект, память, проекты и инструменты.  
+Второй телефон (Мастер / Client) подключается и управляет тем же интеллектом.
+
+## Что уже есть в исходниках
+
+| Модуль | Состояние |
+|--------|-----------|
+| Jetpack Compose UI + тёмная тема + аватар | Готово |
+| Диагностика устройства (батарея, RAM, температура, история) | Готово |
+| Долговременная память + база знаний (txt/md/код) | Готово |
+| Агент с инструментами (файлы, zip, remember, web_fetch, backup…) | Готово |
+| Режим Autopilot (запись файлов без подтверждения) | Готово |
+| Twin Connect: HTTP-сервер на Складе + клиент на втором телефоне | Готово (без TLS) |
+| Нативный llama.cpp JNI runtime (arm64-v8a) | Добавлен в исходники; сборка проверяется CI |
+| Загрузка GGUF-модели Qwen 0.5B на Склад | Добавлен загрузчик через Android DownloadManager |
+| Подключение к внешнему `llama-server` | Резервный backend |
+| Потоковый чат, голос (системный STT/TTS), импорт документов | Готово |
+
+**Не включено:** GGUF-веса в Git-репозитории (скачиваются отдельно на Склад), TLS для сетевого API, wake-word/always-listening, Bluetooth discovery, векторный RAG, PDF/изображения, полноценное выполнение тестов кода в Android sandbox.
+
+## Встроенная локальная модель
+
+Вкладка Devices на устройстве-Складе предлагает скачать **Qwen2.5-0.5B-Instruct Q4_K_M GGUF** (около 491 МБ, Apache 2.0) из официального репозитория Qwen. После завершения загрузки нажмите «Проверить и загрузить нейросеть». На arm64-v8a inference выполняется внутри приложения через JNI + llama.cpp, без Termux и отдельного сервера. Для более сильного программирования предусмотрено подключение внешнего `llama-server` с более крупной GGUF-моделью. Модель 0.5B — компактная базовая модель, не уровень облачных флагманов.
+
+## Быстрый старт модели
+
+1. Установите APK на телефон-Склад (Android arm64-v8a).
+2. Откройте Devices → роль «Склад».
+3. Нажмите «Скачать локальную нейросеть Qwen». Дождитесь уведомления Android о завершении загрузки.
+4. Нажмите «Проверить и загрузить нейросеть». Первичная загрузка модели в память может занять время.
+5. Откройте Chat и отправьте сообщение.
+
+Резервный режим через `llama-server` описан в [`docs/RUN_MODEL.md`](docs/RUN_MODEL.md).
+
+## Сборка
+
+Откройте проект в Android Studio с Android SDK 35, NDK 27.2.12479018 и CMake 3.22.1. Нативная сборка загружает исходники llama.cpp из закреплённого upstream tag `b4513` через CMake FetchContent, поэтому для первой сборки нужен интернет. GitHub Actions автоматически собирает debug APK при push/pull request и публикует APK как workflow artifact. В этой рабочей среде нет Android SDK/NDK и доступа к Gradle distribution, поэтому локальная APK-сборка не подтверждена; статус CI нужно смотреть после загрузки проекта на GitHub.
+
+## Архитектура
+
+```
+TwinAI/
+├── app/src/main/java/com/twinai/app/
+│   ├── ui/          # Avatar, Chat, Projects, Devices
+│   ├── core/
+│   │   ├── ai/      # TextModel, NativeLlama (JNI), ModelDownloader, LlamaServerModel
+│   │   ├── agent/   # AgentRunner, tools contracts, safety
+│   │   ├── memory/  # LocalMemoryStore, KnowledgeBase, Backup
+│   │   └── tools/   # list/read/write/zip/remember/web…
+│   ├── connect/     # MasterServer + MasterClient
+│   └── device/      # diagnostics, battery history
+├── docs/            # ТЗ, статус, протокол, roadmap
+├── app/src/main/cpp/ # JNI bridge + CMake FetchContent llama.cpp
+├── pc_master/        # Python CLI controller
+└── .github/workflows/ # Android + NDK CI build
+```
+
+## Документация
+
+- [`docs/USER_VISION.md`](docs/USER_VISION.md) — исходное видение
+- [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md) — честный статус
+- [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- [`docs/RUN_MODEL.md`](docs/RUN_MODEL.md)
+- [`docs/MASTER_CLIENT_PROTOCOL.md`](docs/MASTER_CLIENT_PROTOCOL.md)
+- [`docs/OPEN_SOURCE_STACK.md`](docs/OPEN_SOURCE_STACK.md)
+- [`docs/GITHUB_RELEASE_CHECKLIST.md`](docs/GITHUB_RELEASE_CHECKLIST.md)
+- [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md)
+
+## Принципы
+
+- Всё хранится только на телефоне-Складе.
+- Модель не притворяется, если не запущена.
+- Опасные действия (запись файлов, zip, restore) требуют подтверждения (или Autopilot).
+- Лицензии моделей и весов проверяются пользователем перед скачиванием.
+
+
+## Ограничения Android
+
+Wake-word в фоне не включён: Android ограничивает запуск микрофонного foreground service и доступ к микрофону из фона, особенно на Android 14+. Телефон должен быть включён; управление при полностью выключенном телефоне невозможно. При активном сервере Warehouse удерживает частичный CPU wake lock, чтобы принимать команды с выключенным экраном; это увеличивает расход батареи.
+
+## PC Master (Windows / Linux / macOS)
+A Python 3.10+ command-line controller is included in `pc_master/`. It can pair with the Warehouse, chat, inspect history/projects, teach skills and submit tasks. It stores only the Warehouse endpoint and access token. See `pc_master/README.md`.
