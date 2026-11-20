@@ -64,7 +64,7 @@ fun HubTab() {
         Text("Команды: «открой YouTube», «назад», «домой», «последние приложения», «уведомления», «нажми Поиск», «прокрути вниз».")
         Divider()
         Text("Приложения на телефоне · нажми для запуска")
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(apps) { name -> TextButton(onClick = { controller?.launchApp(name) }, modifier = Modifier.fillMaxWidth()) { Text(name) } }
         }
     }
