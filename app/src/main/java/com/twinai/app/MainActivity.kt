@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.twinai.app.hub.HubTab
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,11 +59,12 @@ private fun Dashboard(context: android.content.Context) {
                 Text("● STAGE 4", color = Color(0xFF67DCA3), modifier = Modifier.padding(top = 10.dp))
             }
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Overview", "Battery", "Chat", "Projects", "Devices").forEach { label ->
+                listOf("Overview", "Hub", "Battery", "Chat", "Projects", "Devices").forEach { label ->
                     FilterChip(selected = tab == label, onClick = { tab = label }, label = { Text(label) })
                 }
             }
             when (tab) {
+                "Hub" -> HubTab()
                 "Battery" -> BatteryDetails(snapshot, historyStore, onRefresh = {
                     snapshot = DeviceDiagnostics.read(context)
                     historyStore.record(snapshot, force = true)
