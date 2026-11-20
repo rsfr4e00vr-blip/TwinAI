@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">TwinAI</string>
     <string name="app_subtitle">Personal Local AI Agent</string>
+    <string name="accessibility_description">Позволяет TwinAI выполнять ваши явные голосовые команды: переходить назад и домой, открывать уведомления, нажимать элементы и прокручивать экран. Содержимое экрана не отправляется на сервер.</string>
 </resources>
