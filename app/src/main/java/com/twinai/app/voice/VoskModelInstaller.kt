@@ -78,7 +78,10 @@ class VoskModelInstaller(context: Context) {
     private fun validModel(dir: File): Boolean =
         File(dir, "am/final.mdl").isFile &&
         File(dir, "conf/model.conf").isFile &&
-        File(dir, "graph/HCLG.fst").isFile &&
+        // Russian small-0.22 is a dynamic-grammar model: it ships HCLr.fst + Gr.fst, not HCLG.fst.
+        File(dir, "graph/HCLr.fst").isFile &&
+        File(dir, "graph/Gr.fst").isFile &&
+        File(dir, "graph/phones/word_boundary.int").isFile &&
         File(dir, "ivector/final.ie").isFile
 
     private fun sha256(file: File): String {
