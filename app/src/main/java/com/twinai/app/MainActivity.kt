@@ -59,7 +59,7 @@ private fun Dashboard(context: android.content.Context) {
                 Text("● STAGE 4", color = Color(0xFF67DCA3), modifier = Modifier.padding(top = 10.dp))
             }
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Overview", "Hub", "Battery", "Chat", "Projects", "Devices").forEach { label ->
+                listOf("Overview", "Hub", "Battery", "Chat", "Memory", "Projects", "Devices").forEach { label ->
                     FilterChip(selected = tab == label, onClick = { tab = label }, label = { Text(label) })
                 }
             }
@@ -70,6 +70,7 @@ private fun Dashboard(context: android.content.Context) {
                     historyStore.record(snapshot, force = true)
                 })
                 "Chat" -> com.twinai.app.ui.ChatTab(context)
+                "Memory" -> com.twinai.app.ui.MemoryTab(context)
                 "Projects" -> com.twinai.app.ui.ProjectsTab(context)
                 "Devices" -> com.twinai.app.ui.DevicesTab(context)
                 else -> {
