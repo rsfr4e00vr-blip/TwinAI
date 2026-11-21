@@ -2,7 +2,11 @@ package com.twinai.app.hub
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
+import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,36 +23,18 @@ import androidx.core.content.ContextCompat
 @Composable
 fun HubTab() {
     val context = LocalContext.current
-    var status by remember { mutableStateOf("Готова к разговору") }
-    var heard by remember { mutableStateOf("") }
-    var feedback by remember { mutableStateOf("Нажми «Начать разговор» один раз. Для управления экраном включи специальное разрешение Android.") }
-    var continuous by remember { mutableStateOf(false) }
-    var controller by remember { mutableStateOf<HubVoiceController?>(null) }
+    var active by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Голосовой помощник выключен") }
 
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            continuous = true
-            controller?.startContinuous()
-        } else status = "Без микрофона я не услышу команду"
-    }
-
-    DisposableEffect(Unit) {
-        controller = HubVoiceController(context, { phrase ->
-            heard = phrase
-            val service = HubAccessibilityService.instance
-            val normalized = phrase.trim().lowercase()
-            val result = when {
-                normalized.startsWith("открой ") -> {
-                    val appName = phrase.substringAfter(" ", "")
-                    if (controller?.launchApp(appName) == true) "Уже открываю $appName." else "Чел, я не нашла приложение «$appName». Проверь название."
-                }
-                service == null -> "Ой, тут Android пока не дал мне доступ к управлению экраном. Включи TwinAI в специальных возможностях — и попробуем ещё раз."
-                else -> service.perform(phrase)
-            }
-            feedback = result
-            controller?.speak(result)
-        }, { status = it })
-        onDispose { controller?.destroy(); controller = null; continuous = false }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val mic = grants[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (mic) startVoice(context).also {
+            active = true
+            status = "Джарвис запущен. Можешь заблокировать экран."
+        } else {
+            status = "Без доступа к микрофону я не смогу слушать команды."
+        }
     }
 
     val pm = context.packageManager
@@ -59,31 +45,56 @@ fun HubTab() {
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("TWINAI HUB", style = MaterialTheme.typography.titleLarge)
-        Text("Твой голосовой помощник", style = MaterialTheme.typography.titleMedium)
+        Text("Голосовой помощник Джарвис", style = MaterialTheme.typography.titleMedium)
         Text(status, color = MaterialTheme.colorScheme.primary)
         Button(onClick = {
-            if (continuous) {
-                controller?.stopContinuous()
-                continuous = false
-            } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                continuous = true
-                controller?.startContinuous()
-            } else permission.launch(Manifest.permission.RECORD_AUDIO)
+            if (active) {
+                context.stopService(Intent(context, HubVoiceService::class.java))
+                active = false
+                status = "Голосовой помощник остановлен"
+            } else {
+                val needed = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                if (Build.VERSION.SDK_INT >= 33) needed += Manifest.permission.POST_NOTIFICATIONS
+                permission.launch(needed.toTypedArray())
+            }
         }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (continuous) "■ Завершить разговор" else "🎙 Начать разговор")
+            Text(if (active) "■ Остановить Джарвиса" else "🎙 Запустить Джарвиса")
         }
-        Text(if (continuous) "Разговор активен: после ответа я снова слушаю." else "Разговор остановлен")
-        Text("Ты сказала: $heard")
-        Text(feedback)
-        OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Разрешить управление другими приложениями")
+        Text("После запуска появится постоянное уведомление. Нажми «Остановить» в нём, чтобы выключить прослушивание.")
+        OutlinedButton(onClick = {
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text("1. Разрешить управление другими приложениями")
         }
-        Text("Попробуй: «открой YouTube», «назад», «домой», «уведомления», «нажми Поиск», «прокрути вниз».")
+        OutlinedButton(onClick = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:" + context.packageName)
+                }
+                context.startActivity(intent)
+            } else status = "Для этой версии Android настройка не требуется."
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text("2. Разрешить работу без ограничений батареи")
+        }
+        Text("Команды: «открой YouTube», «назад», «домой», «уведомления», «нажми Поиск», «прокрути вниз».")
         Divider()
         Text("Приложения на телефоне · нажми для запуска")
-        LazyColumn(modifier = Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(apps) { name -> TextButton(onClick = { controller?.launchApp(name) }, modifier = Modifier.fillMaxWidth()) { Text(name) } }
+        LazyColumn(modifier = Modifier.heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(apps) { name ->
+                TextButton(onClick = {
+                    val launch = pm.getLaunchIntentForPackage(
+                        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL)
+                            .firstOrNull { it.loadLabel(pm).toString() == name }?.activityInfo?.packageName ?: ""
+                    )
+                    if (launch != null) context.startActivity(launch)
+                }, modifier = Modifier.fillMaxWidth()) { Text(name) }
+            }
         }
-        Text("Важно: непрерывный разговор работает, пока открыт этот экран и Android не ограничивает микрофон. При сворачивании/закрытии приложения или блокировке экрана прослушивание может остановиться.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Ограничения: микрофон в фоне работает через foreground-службу и постоянное уведомление. Android может ограничивать распознавание речи в зависимости от системного сервиса, производителя и режима энергосбережения. При выключенном питании телефона помощник не работает.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+private fun startVoice(context: Context) {
+    val intent = Intent(context, HubVoiceService::class.java)
+    ContextCompat.startForegroundService(context, intent)
 }
