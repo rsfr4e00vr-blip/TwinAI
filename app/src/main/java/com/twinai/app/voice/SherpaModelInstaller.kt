@@ -22,9 +22,9 @@ class SherpaModelInstaller(context: Context) {
 
     suspend fun ensureAll(onProgress: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
         root.mkdirs()
-        ensureArchive(PIPER_URL, PIPER_ARCHIVE, piperDir, "ru_RU-irina-medium.onnx", 1_000_000L, onProgress)
-        ensureArchive(ESPEAK_URL, ESPEAK_ARCHIVE, File(piperDir, "espeak-ng-data"), "phontab", 1L, onProgress)
-        ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", 100_000_000L, onProgress)
+        ensureArchive(PIPER_URL, PIPER_ARCHIVE, piperDir, "ru_RU-irina-medium.onnx", 1_000_000L, PIPER_MD5, onProgress)
+        ensureArchive(ESPEAK_URL, ESPEAK_ARCHIVE, File(piperDir, "espeak-ng-data"), "phontab", 1L, null, onProgress)
+        ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", 100_000_000L, null, onProgress)
         if (!speakerFile.isFile || speakerFile.length() != SPEAKER_SIZE || sha256(speakerFile) != SPEAKER_SHA256) {
             onProgress("Загружаю модель распознавания владельца…")
             speakerFile.delete()
@@ -54,10 +54,12 @@ class SherpaModelInstaller(context: Context) {
         destination: File,
         requiredName: String,
         minimumBytes: Long,
+        expectedMd5: String?,
         onProgress: (String) -> Unit
     ) {
         val installed = File(destination, requiredName)
-        if (installed.isFile && installed.length() >= minimumBytes) return
+        if (installed.isFile && installed.length() >= minimumBytes &&
+            (expectedMd5 == null || md5(installed) == expectedMd5)) return
         onProgress("Загружаю ${destination.name} (первичная установка)…")
         val archive = File(root, "$archiveName.part")
         download(url, archive)
@@ -67,8 +69,12 @@ class SherpaModelInstaller(context: Context) {
         try {
             extractTarBz2(archive, staging)
             val extractedRoot = File(staging, destination.name)
-            require(extractedRoot.isDirectory && File(extractedRoot, requiredName).isFile) {
-                "Архив ${destination.name} не содержит ожидаемые файлы"
+            val extractedRequired = File(extractedRoot, requiredName)
+            require(extractedRoot.isDirectory && extractedRequired.isFile && extractedRequired.length() >= minimumBytes) {
+                "Архив ${destination.name} не содержит ожидаемый файл или он слишком мал"
+            }
+            require(expectedMd5 == null || md5(extractedRequired) == expectedMd5) {
+                "Контрольная сумма ${destination.name} не совпала"
             }
             destination.deleteRecursively()
             if (!extractedRoot.renameTo(destination)) copyDirectory(extractedRoot, destination)
