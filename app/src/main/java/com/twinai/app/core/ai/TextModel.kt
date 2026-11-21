@@ -68,3 +68,76 @@ object OfflineModel : TextModel {
     override fun isReady() = false
     override fun complete(messages: List<ChatMessage>, onToken: (String) -> Unit): String = NOTICE
 }
+
+
+/**
+ * PocketPal companion backend. PocketPal must have a model loaded and its
+ * OpenAI-compatible Local API server enabled. The default listener is loopback
+ * only; never expose it to a LAN unless the user deliberately configures auth.
+ */
+class PocketPalModel(
+    private val baseUrl: String,
+    private val apiKey: String = ""
+) : TextModel {
+    private fun endpoint(path: String): String {
+        val root = baseUrl.trim().trimEnd('/').removeSuffix("/v1")
+        return root + "/v1" + path
+    }
+    private fun configure(c: HttpURLConnection) {
+        c.connectTimeout = 2500
+        c.readTimeout = 180_000
+        c.setRequestProperty("Accept", "application/json")
+        if (apiKey.isNotBlank()) c.setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
+    }
+    override val label: String get() = "PocketPal API · ${baseUrl.trimEnd('/')}"
+    override fun isReady(): Boolean = runCatching {
+        val c = URL(endpoint("/models")).openConnection() as HttpURLConnection
+        try {
+            configure(c)
+            c.requestMethod = "GET"
+            if (c.responseCode !in 200..299) return@runCatching false
+            val json = c.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+            json.optJSONArray("data")?.length()?.let { it > 0 } ?: false
+        } finally { c.disconnect() }
+    }.getOrDefault(false)
+
+    override fun complete(messages: List<ChatMessage>, onToken: (String) -> Unit): String {
+        val arr = JSONArray()
+        messages.forEach { arr.put(JSONObject().put("role", it.role).put("content", it.content)) }
+        val body = JSONObject()
+            .put("model", "local")
+            .put("stream", true)
+            .put("temperature", 0.4)
+            .put("messages", arr)
+        val c = URL(endpoint("/chat/completions")).openConnection() as HttpURLConnection
+        try {
+            configure(c)
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = c.responseCode
+            if (status !in 200..299) {
+                val details = runCatching {
+                    (c.errorStream ?: c.inputStream).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }.getOrDefault("")
+                throw IOException("PocketPal HTTP $status: ${details.take(300)}")
+            }
+            val answer = StringBuilder()
+            c.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.forEach { line ->
+                    if (!line.startsWith("data:")) return@forEach
+                    val data = line.removePrefix("data:").trim()
+                    if (data == "[DONE]") return@forEach
+                    val token = runCatching {
+                        val choice = JSONObject(data).getJSONArray("choices").getJSONObject(0)
+                        val delta = choice.optJSONObject("delta")
+                        if (delta == null || delta.isNull("content")) "" else delta.getString("content")
+                    }.getOrDefault("")
+                    if (token.isNotEmpty()) { answer.append(token); onToken(token) }
+                }
+            }
+            return answer.toString()
+        } finally { c.disconnect() }
+    }
+}
