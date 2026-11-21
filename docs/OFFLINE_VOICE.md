@@ -3,7 +3,7 @@
 ## Components
 
 - Speech output: Sherpa-ONNX OfflineTts with the Piper/VITS Russian voice ru_RU-irina-medium.onnx.
-- Speech input and wake phrase: Sherpa-ONNX streaming T-one Russian model. The recognizer processes 16 kHz mono PCM locally and detects the normalized Russian token «твин».
+- Speech input and wake phrase: Sherpa-ONNX streaming T-one Russian model. The microphone is captured as 16 kHz mono PCM and resampled to the T-one model's 8 kHz input before local recognition; the recognizer detects the normalized Russian token «твин».
 - Owner voice check: ERes2Net speaker embedding model. The user enrolls three four-second samples. A normalized profile vector is stored as AES-GCM ciphertext; the key is generated in Android Keystore and is not exported.
 - Background audio: microphone foreground service plus a partial CPU wake lock while listening.
 
@@ -11,7 +11,7 @@
 
 1. Grant microphone permission and start TwinAI from the Hub tab.
 2. The service downloads the Piper voice package, Russian streaming ASR archive (about 138 MB model, 8 kHz input) and speaker embedding model to app-private storage.
-3. The installer checks required model files, the Irina ONNX MD5 and the speaker model SHA-256 before loading.
+3. The installer checks required model files, minimum archive sizes, the Irina ONNX MD5 and the speaker model SHA-256 before loading.
 4. Select «Записать мой голос · 3 образца» and speak for the full duration of all three sample windows.
 5. Say «Твин», then give a complete command. Very short phrases are rejected because they do not contain enough speech for speaker verification.
 
