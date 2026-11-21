@@ -2,7 +2,7 @@
 
 **Current development: 0.11.0 stability update (Android device validation still required)**
 
-**Stage 7 · version 0.10.0 (development update)**
+**Stage 7 · version 0.11.0 (stability update)**
 
 Один телефон (Склад / Master) хранит и запускает интеллект, память, проекты и инструменты.  
 Второй телефон (Мастер / Client) подключается и управляет тем же интеллектом.
