@@ -1,6 +1,6 @@
 # TwinAI — Local-first Android AI Agent
 
-**Stage 5 · version 0.5.0**
+**Stage 7 · version 0.8.0 (development update)**
 
 Один телефон (Склад / Master) хранит и запускает интеллект, память, проекты и инструменты.  
 Второй телефон (Мастер / Client) подключается и управляет тем же интеллектом.
@@ -16,7 +16,7 @@
 | Режим Autopilot (запись файлов без подтверждения) | Готово |
 | Twin Connect: HTTP-сервер на Складе + клиент на втором телефоне | Готово (без TLS) |
 | Нативный llama.cpp JNI runtime (arm64-v8a) | Добавлен в исходники; сборка проверяется CI |
-| Загрузка GGUF-модели Qwen 0.5B на Склад | Добавлен загрузчик через Android DownloadManager |
+| Выбор локальной GGUF-модели на Складе | Qwen2.5 0.5B и Qwen2.5-Coder 1.5B; безопасная загрузка и импорт GGUF |
 | Подключение к внешнему `llama-server` | Резервный backend |
 | Потоковый чат, голос (системный STT/TTS), импорт документов | Готово |
 
@@ -24,7 +24,7 @@
 
 ## Встроенная локальная модель
 
-Вкладка Devices на устройстве-Складе предлагает скачать **Qwen2.5-0.5B-Instruct Q4_K_M GGUF** (около 491 МБ, Apache 2.0) из официального репозитория Qwen. После завершения загрузки нажмите «Проверить и загрузить нейросеть». На arm64-v8a inference выполняется внутри приложения через JNI + llama.cpp, без Termux и отдельного сервера. Для более сильного программирования предусмотрено подключение внешнего `llama-server` с более крупной GGUF-моделью. Модель 0.5B — компактная базовая модель, не уровень облачных флагманов.
+Во вкладке Devices на устройстве-Складе можно выбрать Qwen2.5 0.5B Instruct Q4_K_M (около 491 МБ) или Qwen2.5-Coder 1.5B Q4_K_M (около 1.12 ГБ). Обе модели имеют карточки Apache-2.0. Перед скачиванием TwinAI проверяет свободное место; файл загружается во временное хранилище и становится доступен движку после проверки статуса Android DownloadManager, размера и сигнатуры GGUF. Можно импортировать GGUF с телефона. Запуск выполняется внутри TwinAI через JNI + llama.cpp на arm64-v8a. Coder 1.5B предпочтительнее для кода, если хватает RAM.
 
 ## Быстрый старт модели
 
@@ -95,3 +95,10 @@ Open the **Hub** tab, start TwinAI, wait for the model installation status to fi
 The **Memory** tab manages notes, chat history, the permanent user profile, knowledge documents and learned skills. Each entry can be deleted individually or an entire section can be cleared. User-taught skills and imported text documents are retrieved into future answers; this is memory/skill retrieval, not fine-tuning model weights.
 
 Accessibility controls are user-enabled and include navigation, text/button interaction, scrolling, gestures, screen text reading, quick settings, power dialog, split-screen and media volume. Optional Shizuku integration adds approved shell-level brightness, timeout, animation-scale and force-stop controls. Android still blocks privileged operations such as bypassing app sandboxing or controlling the device while powered off.
+
+## TwinAI 0.8.0 — Model library
+
+- Выбор между Qwen2.5 0.5B и Qwen2.5-Coder 1.5B.
+- Безопасная staged-загрузка, проверка размера/сигнатуры GGUF и импорт локального файла.
+- PocketPal AI можно установить отдельно: [Google Play](https://play.google.com/store/apps/details?id=com.pocketpalai) или [официальные GitHub Releases](https://github.com/a-ghorbani/pocketpal-ai/releases). APK PocketPal и веса моделей не включаются в репозиторий.
+- Проверка CI и реального устройства остаётся обязательной перед объявлением релиза полностью проверенным.

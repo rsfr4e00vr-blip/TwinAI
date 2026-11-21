@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 — Local model library (development)
+- Select Qwen2.5 0.5B Instruct or Qwen2.5-Coder 1.5B GGUF.
+- Staged DownloadManager downloads, storage preflight, GGUF header/size validation and rollback-safe replacement.
+- Import local GGUF via Android document picker.
+- Track active native model path and serialize model switching/inference.
+- Add official install links for PocketPal AI as a separate companion app.
+- CI and physical-device checks remain release gates.
+
+
+
 ## 0.5.0 — Jarvis Native Runtime
 - Added llama.cpp JNI inference source (pinned upstream tag b4513, Android arm64-v8a).
 - Added first-run Qwen2.5-0.5B-Instruct GGUF downloader on the Warehouse.

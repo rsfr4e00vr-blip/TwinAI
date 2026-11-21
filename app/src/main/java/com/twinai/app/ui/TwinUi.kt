@@ -28,6 +28,8 @@ import com.twinai.app.core.TwinCore
 import com.twinai.app.core.agent.ApprovalGate
 import com.twinai.app.core.ai.ModelManager
 import com.twinai.app.core.ai.ModelDownloader
+import com.twinai.app.core.ai.ModelCatalog
+import com.twinai.app.core.ai.LlamaServerModel
 import java.io.File
 import java.util.Locale
 import kotlin.concurrent.thread
@@ -235,64 +237,116 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     var url by remember { mutableStateOf(core.modelUrl) }
     var autopilot by remember { mutableStateOf(core.gate.autopilot) }
     var code by remember { mutableStateOf<String?>(MasterServer.current?.pairingCode) }
-    var localModelReady by remember { mutableStateOf(ModelDownloader.isDownloaded(context)) }
+    var selectedId by remember { mutableStateOf(core.selectedModelId) }
+    var installed by remember { mutableStateOf(ModelDownloader.isDownloaded(context, selectedId)) }
+    var status by remember { mutableStateOf("") }
     val advice = remember { ModelManager.advise(context) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val knowledgePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) thread {
-            val msg = try {
+            val result = try {
                 val name = context.contentResolver.query(uri, null, null, null, null)?.use { c ->
                     val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     if (c.moveToFirst() && i >= 0) c.getString(i) else null
                 } ?: "document.txt"
                 val text = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
-                val saved = core.knowledge.save(name, text)
-                "Добавлено в базу знаний: $saved"
+                "Добавлено в базу знаний: ${core.knowledge.save(name, text)}"
             } catch (e: Exception) { "Не удалось: ${e.message}" }
-            ui { say(msg) }
+            ui { say(result) }
         }
     }
-    Text("RAM ${advice.ramMb} МБ → рекомендуется модель ${advice.suggestedParams} (${advice.suggestedFamily.joinToString()}). ${advice.note}", color = muted)
-    Text(if (localModelReady) "Локальная GGUF-модель найдена на Складе" else "Локальная модель ещё не загружена", color = if (localModelReady) accent else muted)
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) thread {
+            val result = runCatching { ModelDownloader.importModel(context, selectedId, uri); "GGUF импортирован. Нажми проверку для загрузки в движок." }
+                .getOrElse { "Импорт не выполнен: ${it.message}" }
+            val found = ModelDownloader.isDownloaded(context, selectedId)
+            ui { installed = found; status = result }
+        }
+    }
+    Text("RAM ${advice.ramMb} МБ · ${advice.suggestedParams}. ${advice.note}", color = muted)
+    Text("Выбери локальную нейросеть", color = Color.White, fontWeight = FontWeight.Bold)
+    ModelCatalog.candidates.forEach { spec ->
+        FilterChip(
+            selected = selectedId == spec.id,
+            onClick = {
+                selectedId = spec.id
+                core.selectedModelId = spec.id
+                installed = ModelDownloader.isDownloaded(context, spec.id)
+                status = if (installed) "Файл найден." else "Модель не скачана."
+            },
+            label = { Text(spec.displayName) },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+    val spec = ModelCatalog.find(selectedId) ?: ModelCatalog.default()
+    Text(spec.notes, color = muted, style = MaterialTheme.typography.bodySmall)
+    Text("Лицензия ${spec.license} · около ${spec.approximateBytes / 1_000_000_000.0} ГБ · рекомендуется RAM от ${spec.minSuggestedRamGb} ГБ.", color = muted, style = MaterialTheme.typography.bodySmall)
+    if (advice.ramMb < spec.minSuggestedRamGb * 1024L)
+        Text("ВНИМАНИЕ: RAM может не хватить. Установка не гарантирует запуск.", color = Color(0xFFE0B86B))
+    Text(if (installed) "GGUF установлен на Складе" else "Модель ещё не установлена", color = if (installed) accent else muted)
     Button(modifier = Modifier.fillMaxWidth(), onClick = {
         thread {
-            val result = runCatching { ModelDownloader.enqueue(context) }
-            ui { say(result.fold({ "Загрузка Qwen 0.5B началась через системный менеджер загрузок. После завершения нажмите «Проверить модель». ID: $it" }, { "Не удалось начать загрузку: ${it.message}" })) }
+            val result = runCatching { ModelDownloader.enqueue(context, selectedId) }
+            ui { status = result.fold({ "Загрузка запущена через Android Download Manager (ID $it). Дождись уведомления, затем проверь файл." }, { "Ошибка загрузки: ${it.message}" }) }
         }
-    }) { Text(if (localModelReady) "Загрузить модель повторно (~491 МБ)" else "Скачать локальную нейросеть Qwen (~491 МБ)") }
+    }) { Text("Скачать выбранную нейросеть") }
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-        localModelReady = ModelDownloader.isDownloaded(context)
-        thread { val ok = core.modelReady(); ui { say(if (ok) "TwinAI AI готов: ${core.model().label}" else "Модель пока не готова. Проверьте загрузку GGUF или адрес llama-server.") } }
-    }) { Text("Проверить и загрузить нейросеть") }
-    OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Адрес llama-server") })
+        thread {
+            val check = runCatching { ModelDownloader.refreshDownload(context, selectedId) }
+                .getOrElse { ModelDownloader.DownloadCheck(false, "Ошибка проверки: ${it.message}") }
+            val found = ModelDownloader.isDownloaded(context, selectedId)
+            val ready = if (found) runCatching { core.modelReady() }.getOrDefault(false) else false
+            ui {
+                installed = found
+                status = if (ready) "${check.message} Движок загрузил: ${core.model().label}" else check.message
+            }
+        }
+    }) { Text("Проверить загрузку и загрузить ИИ") }
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+        modelPicker.launch(arrayOf("application/octet-stream", "application/x-gguf", "*/*"))
+    }) { Text("Импортировать GGUF с телефона") }
+    if (status.isNotBlank()) Text(status, color = muted, style = MaterialTheme.typography.bodySmall)
+
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.pocketpalai"))) }
+            .onFailure { say("Не удалось открыть Google Play: ${it.message}") }
+    }) { Text("PocketPal AI · установить отдельным приложением") }
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/a-ghorbani/pocketpal-ai/releases"))) }
+            .onFailure { say("Не удалось открыть GitHub Releases: ${it.message}") }
+    }) { Text("Официальные APK PocketPal на GitHub") }
+
+    OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Адрес резервного llama-server") })
     Button(modifier = Modifier.fillMaxWidth(), onClick = {
         core.modelUrl = url
-        thread { val ok = core.modelReady(); ui { say(if (ok) "Модель отвечает" else "llama-server не отвечает. См. docs/RUN_MODEL.md") } }
-    }) { Text("Проверить модель") }
+        thread {
+            val ok = LlamaServerModel(url.trim().trimEnd('/')).isReady()
+            ui { say(if (ok) "Резервный llama-server отвечает" else "llama-server не отвечает. См. docs/RUN_MODEL.md") }
+        }
+    }) { Text("Проверить резервный сервер") }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Switch(checked = autopilot, onCheckedChange = { autopilot = it; core.gate.autopilot = it })
         Spacer(Modifier.width(8.dp)); Text("Autopilot: выполнять запись файлов без вопросов", color = muted)
     }
-    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { picker.launch(arrayOf("text/*", "application/json")) }) {
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { knowledgePicker.launch(arrayOf("text/*", "application/json")) }) {
         Text("Добавить документ в базу знаний (txt, md, код)")
     }
     Button(modifier = Modifier.fillMaxWidth(), onClick = {
-        context.startForegroundService(Intent(context, MasterService::class.java))
-        say("Сервер запускается на порту 8765…")
+        context.startForegroundService(Intent(context, MasterService::class.java)); say("Сервер запускается на порту 8765…")
     }) { Text("Запустить сервер Склада (работа с выключенным экраном)") }
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
         context.startService(Intent(context, MasterService::class.java).setAction(MasterService.ACTION_STOP)); say("Сервер остановлен")
     }) { Text("Остановить") }
     Button(modifier = Modifier.fillMaxWidth(), onClick = {
-        val s = MasterServer.current
-        if (s == null || !s.running) say("Сначала запустите сервер") else {
-            code = s.newPairingCode()
-            say("Адрес: ${MasterServer.localIp() ?: "?"}:${s.port} · код действует 5 минут · привязано устройств: ${s.pairedCount()}")
+        val server = MasterServer.current
+        if (server == null || !server.running) say("Сначала запустите сервер") else {
+            code = server.newPairingCode()
+            say("Адрес: ${MasterServer.localIp() ?: "?"}:${server.port} · код действует 5 минут · устройств: ${server.pairedCount()}")
         }
     }) { Text("Показать код привязки") }
     code?.let { Text(it, color = accent, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold) }
-    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-        MasterServer.current?.revokeAll(); say("Все привязанные устройства отключены")
-    }) { Text("Отозвать все устройства") }
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { MasterServer.current?.revokeAll(); say("Все привязанные устройства отключены") }) {
+        Text("Отозвать все устройства")
+    }
 }
 
 @Composable

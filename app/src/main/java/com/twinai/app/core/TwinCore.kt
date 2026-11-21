@@ -11,6 +11,7 @@ import com.twinai.app.core.ai.ChatMessage
 import com.twinai.app.core.ai.LlamaServerModel
 import com.twinai.app.core.ai.NativeLlama
 import com.twinai.app.core.ai.ModelDownloader
+import com.twinai.app.core.ai.ModelCatalog
 import com.twinai.app.core.ai.OfflineModel
 import com.twinai.app.core.ai.TextModel
 import com.twinai.app.core.memory.ChatArchive
@@ -59,14 +60,23 @@ class TwinCore private constructor(private val appContext: Context) {
         get() = prefs.getString("model_url", "http://127.0.0.1:8080") ?: "http://127.0.0.1:8080"
         set(v) { prefs.edit().putString("model_url", v.trim().trimEnd('/')).apply() }
 
+    var selectedModelId: String
+        get() = prefs.getString("selected_model_id", ModelCatalog.DEFAULT_ID) ?: ModelCatalog.DEFAULT_ID
+        set(value) { if (ModelCatalog.find(value) != null) prefs.edit().putString("selected_model_id", value).apply() }
+
     fun listProjectFiles(): List<String> = sandbox.root.walkTopDown().filter { it.isFile }.take(200)
         .map { it.relativeTo(sandbox.root).path + " (${it.length()} B)" }.toList()
 
-    fun model(): TextModel =
-        if (ModelDownloader.isDownloaded(appContext)) NativeLlama(ModelDownloader.modelFile(appContext))
+    fun model(): TextModel {
+        val spec = ModelCatalog.find(selectedModelId) ?: ModelCatalog.default()
+        return if (ModelDownloader.isDownloaded(appContext, spec.id)) NativeLlama(ModelDownloader.modelFile(appContext, spec.id))
         else LlamaServerModel(modelUrl)
+    }
     fun modelReady(): Boolean = model().isReady()
-    fun modelAvailable(): Boolean = if (ModelDownloader.isDownloaded(appContext)) true else LlamaServerModel(modelUrl).isReady()
+    fun modelAvailable(): Boolean {
+        val spec = ModelCatalog.find(selectedModelId) ?: ModelCatalog.default()
+        return if (ModelDownloader.isDownloaded(appContext, spec.id)) true else LlamaServerModel(modelUrl).isReady()
+    }
 
     private val systemPrompt = """
         Ты — TwinAI, персональная ИИ-помощница пользователя. У тебя женский образ и характер современной девушки-зумера: дружелюбная, живая, уверенная, сообразительная, немного дерзкая и с лёгким уместным юмором. Общайся естественно, как близкая умная подруга: иногда используй современный разговорный сленг, но не переигрывай, не вставляй мемы в каждое предложение и не превращай ответы в кринж. Уважай пользователя, не сюсюкай и не заигрывай.
