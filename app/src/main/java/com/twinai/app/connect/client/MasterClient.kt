@@ -11,10 +11,16 @@ class MasterClient(context: Context) {
     private val prefs = context.getSharedPreferences("twinai_client", Context.MODE_PRIVATE)
     var host: String
         get() = prefs.getString("host", "") ?: ""
-        set(v) { prefs.edit().putString("host", v.trim()).apply() }
+        set(v) {
+            val next = v.trim()
+            if (next != host) prefs.edit().putString("host", next).remove("token").apply()
+        }
     var port: Int
         get() = prefs.getInt("port", 8765)
-        set(v) { prefs.edit().putInt("port", v).apply() }
+        set(v) {
+            require(v in 1..65535) { "Некорректный порт Склада." }
+            if (v != port) prefs.edit().putInt("port", v).remove("token").apply()
+        }
     private var token: String
         get() = prefs.getString("token", "") ?: ""
         set(v) { prefs.edit().putString("token", v).apply() }
@@ -54,6 +60,7 @@ class MasterClient(context: Context) {
                     return JSONObject(text)
                 } finally { c.disconnect() }
             } catch (e: Exception) {
+                if (e.message?.contains("HTTP 401 Unauthorized") == true) throw e
                 last = e
                 if (attempt + 1 < attempts) Thread.sleep(500)
             }
