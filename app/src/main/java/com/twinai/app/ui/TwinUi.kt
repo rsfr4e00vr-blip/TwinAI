@@ -36,6 +36,7 @@ import java.io.File
 import java.util.Locale
 import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val mainHandler = Handler(Looper.getMainLooper())
@@ -244,7 +245,24 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     var pocketUrl by remember { mutableStateOf(core.pocketPalUrl) }
     var pocketKey by remember { mutableStateOf(core.pocketPalApiKey) }
     var installed by remember { mutableStateOf(ModelDownloader.isDownloaded(context, selectedId)) }
+    var downloadBusy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+
+    LaunchedEffect(selectedId) {
+        while (true) {
+            if (!installed && !downloadBusy) {
+                val check = withContext(Dispatchers.IO) {
+                    runCatching { ModelDownloader.refreshDownload(context, selectedId) }
+                        .getOrElse { ModelDownloader.DownloadCheck(false, "Проверка загрузки: ${it.message}") }
+                }
+                if (check.complete) {
+                    installed = true
+                    status = "Модель скачана и проверена. Нажми «Загрузить ИИ в память»."
+                }
+            }
+            delay(1800)
+        }
+    }
     val advice = remember { ModelManager.advise(context) }
     val knowledgePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) thread {
@@ -287,13 +305,31 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     Text("Лицензия ${spec.license} · около ${spec.approximateBytes / 1_000_000_000.0} ГБ · рекомендуется RAM от ${spec.minSuggestedRamGb} ГБ.", color = muted, style = MaterialTheme.typography.bodySmall)
     if (advice.ramMb < spec.minSuggestedRamGb * 1024L)
         Text("ВНИМАНИЕ: RAM может не хватить. Установка не гарантирует запуск.", color = Color(0xFFE0B86B))
-    Text(if (installed) "GGUF установлен на Складе" else "Модель ещё не установлена", color = if (installed) accent else muted)
-    Button(modifier = Modifier.fillMaxWidth(), onClick = {
-        thread {
-            val result = runCatching { ModelDownloader.enqueue(context, selectedId) }
-            ui { status = result.fold({ "Загрузка запущена через Android Download Manager (ID $it). Дождись уведомления, затем проверь файл." }, { "Ошибка загрузки: ${it.message}" }) }
+    Text(
+        when {
+            installed -> "✓ Файл GGUF установлен на Складе"
+            downloadBusy -> "Загрузка модели выполняется…"
+            else -> "Модель ещё не установлена"
+        },
+        color = if (installed) accent else muted
+    )
+    Button(
+        enabled = !downloadBusy && !installed,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            downloadBusy = true
+            thread {
+                val result = runCatching { ModelDownloader.enqueue(context, selectedId) }
+                ui {
+                    downloadBusy = false
+                    status = result.fold(
+                        { "Загрузка запущена через Android Download Manager (ID $it). Статус обновится автоматически после завершения." },
+                        { "Ошибка загрузки: ${it.message}" }
+                    )
+                }
+            }
         }
-    }) { Text("Скачать выбранную нейросеть") }
+    ) { Text(if (installed) "Нейросеть скачана ✓" else if (downloadBusy) "Запуск загрузки…" else "Скачать выбранную нейросеть") }
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
         thread {
             val check = runCatching { ModelDownloader.refreshDownload(context, selectedId) }
@@ -305,7 +341,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
                 status = if (ready) "${check.message} Движок загрузил: ${core.model().label}" else check.message
             }
         }
-    }) { Text("Проверить загрузку и загрузить ИИ") }
+    }) { Text(if (installed) "Загрузить ИИ в память" else "Проверить загрузку и загрузить ИИ") }
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
         modelPicker.launch(arrayOf("application/octet-stream", "application/x-gguf", "*/*"))
     }) { Text("Импортировать GGUF с телефона") }
@@ -385,6 +421,7 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
     var host by remember { mutableStateOf(client.host) }
     var code by remember { mutableStateOf("") }
     var discoveryStatus by remember { mutableStateOf("Поиск доступен в одной Wi-Fi-сети") }
+    var paired by remember { mutableStateOf(client.paired) }
     val discovery = remember { WarehouseDiscovery(context) }
     DisposableEffect(discovery) { onDispose { discovery.stop() } }
     OutlinedTextField(value = host, onValueChange = { host = it }, modifier = Modifier.fillMaxWidth(), label = { Text("IP или имя телефона-Склада") })
@@ -398,23 +435,52 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
         }, onError = { error -> ui { discoveryStatus = error } })
     }) { Text("Найти Склад автоматически по Wi-Fi") }
     Text(discoveryStatus, color = muted, style = MaterialTheme.typography.bodySmall)
-    OutlinedTextField(value = code, onValueChange = { code = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Код привязки (6 цифр)") })
-    Button(modifier = Modifier.fillMaxWidth(), onClick = {
-        client.host = host
-        thread {
-            val r = try { client.pair(code.trim(), android.os.Build.MODEL ?: "client"); "Привязано" } catch (e: Exception) { "Не удалось: ${e.message}" }
-            ui { say(r) }
+    OutlinedTextField(
+        value = code,
+        onValueChange = { code = it.filter(Char::isDigit).take(6) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Код привязки (6 цифр)") }
+    )
+    Text(
+        if (paired) "✓ Мастер привязан к этому Складу" else "Устройство не привязано. Сначала запусти сервер на Складе и получи новый код.",
+        color = if (paired) accent else muted,
+        style = MaterialTheme.typography.bodySmall
+    )
+    Button(
+        enabled = host.isNotBlank() && code.length == 6,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            client.host = host
+            thread {
+                val result = runCatching { client.pair(code.trim(), android.os.Build.MODEL ?: "client") }
+                ui {
+                    paired = client.paired
+                    say(result.fold({ "Привязка успешна. Теперь нажми «Проверить связь»." }, { "Не удалось привязать: ${it.message}" }))
+                    if (result.isSuccess) code = ""
+                }
+            }
         }
-    }) { Text("Привязаться") }
-    Button(modifier = Modifier.fillMaxWidth(), onClick = {
-        client.host = host
-        thread {
-            val r = try {
-                val s = client.status()
-                "Склад на связи. Модель: ${s.optString("model")} · готова: ${s.optBoolean("modelReady")}"
-            } catch (e: Exception) { "Склад недоступен: ${e.message}" }
-            ui { say(r) }
+    ) { Text("Привязаться") }
+    Button(
+        enabled = paired,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            client.host = host
+            thread {
+                val result = runCatching {
+                    val s = client.status()
+                    "Склад на связи. Модель: ${s.optString("model")} · готова: ${s.optBoolean("modelReady")}"
+                }
+                ui {
+                    paired = client.paired
+                    say(result.getOrElse { "Проверка связи не пройдена: ${it.message}" })
+                }
+            }
         }
-    }) { Text("Проверить связь") }
-    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { client.unpair(); say("Отвязано") }) { Text("Отвязаться") }
+    ) { Text("Проверить связь") }
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+        client.unpair()
+        paired = false
+        say("Устройство отвязано.")
+    }) { Text("Отвязаться") }
 }
