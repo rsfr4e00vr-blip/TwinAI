@@ -6,6 +6,10 @@ import java.util.Locale
 /** Runs a small, validated set of device settings as the Shizuku-approved shell user. */
 @Keep
 class TwinAIPrivilegedService : ITwinAIPrivilegedService.Stub() {
+    override fun destroy() {
+        System.exit(0)
+    }
+
     override fun getDeviceInfo(): String = listOf(
         "Manufacturer: ${readProp("ro.product.manufacturer")}",
         "Model: ${readProp("ro.product.model")}",
