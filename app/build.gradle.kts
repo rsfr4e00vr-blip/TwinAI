@@ -11,8 +11,8 @@ android {
         applicationId = "com.twinai.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.8.0-model-library"
+        versionCode = 15
+        versionName = "0.11.1-standalone"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake { cppFlags += listOf("-std=c++17", "-O3") }
@@ -27,7 +27,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true; aidl = true }
+    buildFeatures { compose = true }
     packaging { jniLibs { pickFirsts += setOf("lib/arm64-v8a/libc++_shared.so") } }
 }
 
@@ -47,8 +47,6 @@ dependencies {
     // Vosk's Android native libraries are distributed as AARs; pin JNA 5.18.1 for 16 KB page-size support.
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("commons-io:commons-io:2.18.0")

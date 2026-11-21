@@ -73,10 +73,7 @@ class TwinCore private constructor(private val appContext: Context) {
         else LlamaServerModel(modelUrl)
     }
     fun modelReady(): Boolean = model().isReady()
-    fun modelAvailable(): Boolean {
-        val spec = ModelCatalog.find(selectedModelId) ?: ModelCatalog.default()
-        return if (ModelDownloader.isDownloaded(appContext, spec.id)) true else LlamaServerModel(modelUrl).isReady()
-    }
+    fun modelAvailable(): Boolean = modelReady()
 
     private val systemPrompt = """
         Ты — TwinAI, персональная ИИ-помощница пользователя. У тебя женский образ и характер современной девушки-зумера: дружелюбная, живая, уверенная, сообразительная, немного дерзкая и с лёгким уместным юмором. Общайся естественно, как близкая умная подруга: иногда используй современный разговорный сленг, но не переигрывай, не вставляй мемы в каждое предложение и не превращай ответы в кринж. Уважай пользователя, не сюсюкай и не заигрывай.

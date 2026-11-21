@@ -22,7 +22,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.twinai.app.shizuku.ShizukuDeviceController
 
 @Composable
 fun HubTab() {
@@ -30,16 +29,7 @@ fun HubTab() {
     var active by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Голосовая помощница выключена") }
     var permissionRefresh by remember { mutableIntStateOf(0) }
-    var shizukuStatus by remember { mutableStateOf(ShizukuDeviceController.status) }
-    DisposableEffect(Unit) {
-        ShizukuDeviceController.setStateListener {
-            shizukuStatus = it
-            permissionRefresh++
-        }
-        onDispose { ShizukuDeviceController.setStateListener(null) }
-    }
-    val shizukuAvailable = remember(permissionRefresh) { ShizukuDeviceController.isBinderAvailable() }
-    val shizukuPermission = remember(permissionRefresh) { ShizukuDeviceController.hasPermission() }
+    var enrollAfterPermission by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -63,16 +53,32 @@ fun HubTab() {
             (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(context.packageName)
     }
     val allReady = micGranted && notificationsGranted && accessibilityGranted && batteryExempt
+    val nativeWriteAccess = remember(permissionRefresh) { NativeDeviceController.canModifySettings(context) }
+    var nativeBrightness by remember { mutableFloatStateOf(128f) }
+    var nativeTimeout by remember { mutableFloatStateOf(60_000f) }
+    var nativeResult by remember { mutableStateOf("") }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         permissionRefresh++
         val mic = grants[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (mic) {
-            startVoice(context)
-            active = true
-            status = "TwinAI запущена. При первом старте скачает локальные модели."
-        } else status = "Без доступа к микрофону я не смогу слушать команды."
+            val intent = Intent(context, HubVoiceService::class.java)
+            if (enrollAfterPermission) {
+                intent.action = HubVoiceService.ACTION_ENROLL_OWNER
+                ContextCompat.startForegroundService(context, intent)
+                active = true
+                status = "Начинаю запись трёх образцов голоса. Говори непрерывно во время каждого этапа."
+                enrollAfterPermission = false
+            } else {
+                startVoice(context)
+                active = true
+                status = "TwinAI запущена. При первом старте скачает локальные модели."
+            }
+        } else {
+            enrollAfterPermission = false
+            status = "Без доступа к микрофону я не смогу слушать команды."
+        }
     }
 
     val pm = context.packageManager
@@ -123,104 +129,66 @@ fun HubTab() {
         if (allReady) Text("✓ Все запрошенные доступы предоставлены.", color = MaterialTheme.colorScheme.primary)
 
         Divider()
-        Text("Расширенное управление Android", style = MaterialTheme.typography.titleMedium)
-        Text(shizukuStatus)
-        OutlinedButton(onClick = {
-            runCatching {
-                when {
-                    !shizukuAvailable -> {
-                        val launch = context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-                        if (launch != null) context.startActivity(launch)
-                        else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
-                    }
-                    !shizukuPermission -> ShizukuDeviceController.requestPermission()
-                    else -> ShizukuDeviceController.bind(context)
-                }
-            }.onFailure { shizukuStatus = it.message ?: "Не удалось подключить Shizuku" }
-            permissionRefresh++
-        }, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                when {
-                    !shizukuAvailable -> "Установить / запустить Shizuku"
-                    !shizukuPermission -> "Разрешить TwinAI через Shizuku"
-                    ShizukuDeviceController.isConnected() -> "Системное управление подключено"
-                    else -> "Подключить расширенное управление"
-                }
-            )
-        }
-        if (ShizukuDeviceController.isConnected()) {
-            OutlinedButton(onClick = { ShizukuDeviceController.unbind(); permissionRefresh++ }, modifier = Modifier.fillMaxWidth()) {
-                Text("Отключить Shizuku")
-            }
-        }
-
-        var shizukuBrightness by remember { mutableFloatStateOf(128f) }
-        var shizukuTimeout by remember { mutableFloatStateOf(60_000f) }
-        var shizukuAnimation by remember { mutableFloatStateOf(1f) }
-        var shizukuPackage by remember { mutableStateOf("") }
-        var shizukuResult by remember { mutableStateOf("") }
-        if (ShizukuDeviceController.isConnected()) {
+        Text("Управление Android", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "TwinAI самостоятельно меняет доступные системные настройки через встроенные средства Android. Дополнительные приложения для этого не нужны.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (!nativeWriteAccess) {
+            OutlinedButton(
+                onClick = { runCatching { context.startActivity(NativeDeviceController.settingsPermissionIntent(context)) }
+                    .onFailure { nativeResult = it.message ?: "Не удалось открыть настройки разрешения" } },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Разрешить TwinAI изменять системные настройки") }
+        } else {
             OutlinedButton(onClick = {
                 runCatching {
-                    shizukuBrightness = ShizukuDeviceController.getScreenBrightness().coerceIn(0, 255).toFloat()
-                    shizukuResult = ShizukuDeviceController.getDeviceInfo()
-                }.onFailure { shizukuResult = it.message ?: "Не удалось прочитать параметры устройства" }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Считать параметры устройства") }
-
-            Text("Яркость экрана: ${shizukuBrightness.toInt()}/255")
-            Slider(value = shizukuBrightness, onValueChange = { shizukuBrightness = it }, valueRange = 0f..255f)
+                    nativeBrightness = NativeDeviceController.brightness(context).coerceIn(0, 255).toFloat()
+                    nativeTimeout = NativeDeviceController.screenTimeout(context).coerceIn(15_000, 1_800_000).toFloat()
+                    nativeResult = NativeDeviceController.deviceInfo()
+                }.onFailure { nativeResult = it.message ?: "Не удалось прочитать настройки" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Считать параметры телефона") }
+            Text("Яркость экрана: ${nativeBrightness.toInt()}/255")
+            Slider(value = nativeBrightness, onValueChange = { nativeBrightness = it }, valueRange = 0f..255f)
             OutlinedButton(onClick = {
-                runCatching { shizukuResult = ShizukuDeviceController.setScreenBrightness(shizukuBrightness.toInt()) }
-                    .onFailure { shizukuResult = it.message ?: "Не удалось изменить яркость" }
+                runCatching {
+                    NativeDeviceController.setBrightness(context, nativeBrightness.toInt())
+                    nativeResult = "Яркость изменена."
+                }.onFailure { nativeResult = it.message ?: "Не удалось изменить яркость" }
             }, modifier = Modifier.fillMaxWidth()) { Text("Применить яркость") }
-
-            Text("Автовыключение экрана: ${(shizukuTimeout / 1000).toInt()} сек.")
-            Slider(value = shizukuTimeout, onValueChange = { shizukuTimeout = it }, valueRange = 15_000f..1_800_000f)
+            Text("Автовыключение экрана: ${(nativeTimeout / 1000).toInt()} сек.")
+            Slider(value = nativeTimeout, onValueChange = { nativeTimeout = it }, valueRange = 15_000f..1_800_000f)
             OutlinedButton(onClick = {
-                runCatching { shizukuResult = ShizukuDeviceController.setScreenTimeout(shizukuTimeout.toInt()) }
-                    .onFailure { shizukuResult = it.message ?: "Не удалось изменить таймаут" }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Применить таймаут экрана") }
-
-            Text("Скорость системной анимации: ${"%.2f".format(java.util.Locale.US, shizukuAnimation)}")
-            Slider(value = shizukuAnimation, onValueChange = { shizukuAnimation = it }, valueRange = 0f..2f, steps = 19)
-            OutlinedButton(onClick = {
-                runCatching { shizukuResult = ShizukuDeviceController.setAnimationScale(shizukuAnimation) }
-                    .onFailure { shizukuResult = it.message ?: "Не удалось изменить анимацию" }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Применить скорость анимации") }
-
-            OutlinedTextField(
-                value = shizukuPackage,
-                onValueChange = { shizukuPackage = it.trim() },
-                label = { Text("Пакет приложения для остановки") },
-                placeholder = { Text("com.example.app") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedButton(onClick = {
-                runCatching { shizukuResult = ShizukuDeviceController.forceStopApp(shizukuPackage) }
-                    .onFailure { shizukuResult = it.message ?: "Не удалось остановить приложение" }
-            }, enabled = shizukuPackage.matches(Regex("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")), modifier = Modifier.fillMaxWidth()) {
-                Text("Остановить указанное приложение")
-            }
-            if (shizukuResult.isNotBlank()) Text(shizukuResult, style = MaterialTheme.typography.bodySmall)
+                runCatching {
+                    NativeDeviceController.setScreenTimeout(context, nativeTimeout.toInt())
+                    nativeResult = "Таймер экрана изменён."
+                }.onFailure { nativeResult = it.message ?: "Не удалось изменить таймер" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Применить таймер экрана") }
         }
+        if (nativeResult.isNotBlank()) Text(nativeResult, style = MaterialTheme.typography.bodySmall)
+
+        Divider()
+        Text("Управление телефоном без дополнительных приложений", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Нужен отдельный Shizuku: запусти его через Wireless debugging на Android 11+ или через root. ADB-права всё равно ограничены Android.",
+            "TwinAI работает самостоятельно. Для управления экраном и нажатий включи встроенную службу специальных возможностей TwinAI в настройках Android. Для яркости и таймера экрана выдай TwinAI системное разрешение «Изменение системных настроек». Устанавливать другие приложения-помощники не нужно. Некоторые защищённые системные операции Android не разрешает обычным приложениям — TwinAI сообщит об ограничении, а не будет требовать установить ещё одну программу.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         OutlinedButton(onClick = {
             val enroll = Intent(context, HubVoiceService::class.java).setAction(HubVoiceService.ACTION_ENROLL_OWNER)
-            if (active) context.startService(enroll)
-            else if (micGranted) {
+            if (micGranted) {
                 ContextCompat.startForegroundService(context, enroll)
                 active = true
-            } else permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-            status = "Запись образцов голоса: говори непрерывно на каждом из трёх четырёхсекундных этапов."
+                status = "Запись образцов голоса: говори непрерывно на каждом из трёх четырёхсекундных этапов."
+            } else {
+                enrollAfterPermission = true
+                permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+            }
         }, modifier = Modifier.fillMaxWidth()) { Text("Записать мой голос · 3 образца") }
 
-        Text("Скажи «Твин, открой YouTube» одной фразой или отдельно «Твин», затем команду: «назад», «домой», «уведомления», «быстрые настройки», «громче», «введи текст», «прочитай экран» или задай вопрос нейросети. С подключённым Shizuku доступны команды «яркость 50%», «таймаут экрана 60», «скорость анимации 0.5», «останови приложение Telegram». Команды выполняются только после локальной проверки голоса владельца.")
+        Text("Скажи «Твин, открой YouTube» одной фразой или отдельно «Твин», затем команду: «назад», «домой», «уведомления», «быстрые настройки», «громче», «введи текст», «прочитай экран» или задай вопрос нейросети. Яркость и таймер экрана меняются встроенными средствами Android. Команды выполняются после локальной проверки голоса владельца; защищённые системные операции могут быть ограничены Android.")
         Text("Irina ONNX, русское распознавание и проверка голоса работают локально после первой загрузки моделей. Голосовой профиль хранится в зашифрованном виде в Android Keystore.")
         Divider()
         Text("Приложения на телефоне · нажми для запуска")

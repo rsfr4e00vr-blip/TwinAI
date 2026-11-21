@@ -1,4 +1,29 @@
+## 0.11.1 standalone architecture
+- No Shizuku API/provider/AIDL/service or Shizuku package visibility query remains.
+- No PocketPal app backend or install/detection UI remains. Local inference uses TwinAI's embedded engine.
+- Microphone, notification, accessibility and Modify system settings permissions are granted directly to TwinAI through Android.
+- AccessibilityService must still be explicitly enabled in Android Accessibility settings; Android does not let apps silently enable it.
+- Ordinary Android app sandbox restrictions remain: force-stopping arbitrary apps and changing protected global settings are unavailable without privileged system/root access.
+
+## Validation status
+- Android CI and real-device checks are required before release.
+- Verify fresh install, app permissions, accessibility activation, brightness/timeout controls, embedded model download/load and Warehouse pairing between two phones.
+
 # TwinAI implementation status (0.8.0 development)
+
+## 0.11.0 stability update
+- Voice enrollment permission flow now resumes enrollment after Android grants microphone access.
+- Sherpa T-one remains the preferred command recognizer. If it is absent or fails to initialize, an unrestricted Vosk recognizer now handles spoken commands offline; this fallback is not guaranteed to match T-one accuracy.
+- Voice launch intents accept Russian forms «открой», «запусти» and «включи», plus common aliases for YouTube, Telegram, Chrome, WhatsApp, Instagram and TikTok.
+- Warehouse Client clears a bearer token after HTTP 401 and explains that the device must be paired again. Status checks are disabled until a token exists; streamed chat always disconnects its HTTP connection.
+- Model download state is polled and reflected after Android DownloadManager finishes. A downloaded GGUF file is distinguished from a model loaded into memory.
+- VersionCode 14 / versionName 0.11.0-stability.
+
+## Validation status
+- GitHub Actions Android build must pass for this branch before merging.
+- Physical Android checks are still required for microphone permission/enrollment, speaker verification thresholds, Vosk fallback accuracy, T-one recognition, Piper/system TTS, background service survival, actual app launching, model download/load, and pairing/chat between two phones.
+- A successful APK build does not prove voice recognition, speaker matching, Wi-Fi discovery or network pairing work on the user's device.
+- Twin Connect still uses plain HTTP on the local network. Use trusted Wi-Fi only; TLS is not implemented.
 
 This status distinguishes source implementation from a verified Android runtime.
 
@@ -48,17 +73,8 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Screen-off: microphone foreground service and partial CPU wake lock are implemented. Android 14/15 foreground-service policy, permissions, battery settings and OEM process management still apply.
 - Anti-spoof: no certified liveness or replay-attack detection. A convincing replay may still pass speaker similarity checks; do not use this as a security authenticator.
 - Learning: the assistant stores notes, profile facts, documents and user-taught procedures, then retrieves relevant content into the prompt. This is not model-weight fine-tuning or guaranteed learning of arbitrary new capabilities.
-- Android control: AccessibilityService plus optional Shizuku UserService for allowlisted shell operations (brightness, timeout, animation scales, force-stop). Broader privileged firmware control still requires root/Sui or a signed system build.
+- Android control: AccessibilityService plus Android public Settings APIs for brightness and screen timeout. No Shizuku or companion application is required. Broader privileged firmware control still requires root/Sui or a signed system build.
 - Release gate: full Gradle build, APK install, model downloads, Russian recognition accuracy, speaker false-accept/false-reject calibration, audio playback, screen-off battery behaviour, and remote Warehouse/Client memory API tests on a physical Android device.
-
-
-## Shizuku system-control layer
-- Added optional Shizuku API/provider and a bound UserService.
-- Requires the user to install/start Shizuku and explicitly grant TwinAI permission.
-- Exposes only validated, allowlisted settings and force-stop operations; arbitrary model-generated shell execution is intentionally blocked.
-- ADB shell rights are not root and vary by device/Android version.
-
-- Knowledge import supports text, Markdown, source code and searchable PDF text layers (25 MB / 300 page / 150k extracted-character bounds); scanned PDFs still need OCR.
 
 
 ## 0.8.0 model library
@@ -68,3 +84,5 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Import uses a temporary file and rollback-safe replacement. GGUF header validation does not guarantee architecture/template compatibility; llama.cpp must successfully load and answer.
 - Native runtime serializes model switching and inference; only one model is resident.
 - Not verified in this environment: CI for this update, actual Coder model download/inference, device RAM/thermal behaviour, and screen-off tests.
+
+
