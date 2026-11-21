@@ -5,6 +5,14 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.PowerManager
+import com.k2fsa.sherpa.onnx.EndpointConfig
+import com.k2fsa.sherpa.onnx.EndpointRule
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineRecognizer
+import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OnlineStream
+import com.k2fsa.sherpa.onnx.OnlineToneCtcModelConfig
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -14,7 +22,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
 
-/** Offline Russian grammar-based wake-word detection, command ASR and enrolled-speaker verification. */
+/**
+ * Vosk performs low-cost grammar-constrained wake spotting.
+ * Sherpa-ONNX T-one performs full Russian command transcription.
+ * ERes2Net checks the enrolled owner before any recognized command is executed.
+ */
 class LocalRussianVoiceRuntime(
     context: Context,
     private val onCommand: (String) -> String,
@@ -32,6 +44,8 @@ class LocalRussianVoiceRuntime(
     private var extractor: com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor? = null
     private var voskModel: Model? = null
     private var voskRecognizer: Recognizer? = null
+    private var commandRecognizer: OnlineRecognizer? = null
+    private var commandStream: OnlineStream? = null
     private var awaitingCommand = false
 
     fun start() {
@@ -60,6 +74,7 @@ class LocalRussianVoiceRuntime(
                 wakeInstaller.ensure(onProgress = onState)
             }
             if (!running.get()) return
+
             val speaker = installer.speakerFile
             require(speaker.isFile) { "Модель проверки голоса владельца не установлена" }
             extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
@@ -70,6 +85,30 @@ class LocalRussianVoiceRuntime(
                     provider = "cpu"
                 )
             )
+
+            val asrModel = File(installer.asrDir, "model.onnx")
+            val asrTokens = File(installer.asrDir, "tokens.txt")
+            require(asrModel.isFile && asrTokens.isFile) { "Русская модель T-one не установлена" }
+            commandRecognizer = OnlineRecognizer(
+                config = OnlineRecognizerConfig(
+                    featConfig = FeatureConfig(sampleRate = ASR_SAMPLE_RATE, featureDim = 80),
+                    modelConfig = OnlineModelConfig(
+                        toneCtc = OnlineToneCtcModelConfig(model = asrModel.absolutePath),
+                        tokens = asrTokens.absolutePath,
+                        numThreads = 2,
+                        debug = false,
+                        provider = "cpu"
+                    ),
+                    endpointConfig = EndpointConfig(
+                        rule1 = EndpointRule(false, 2.4f, 0.0f),
+                        rule2 = EndpointRule(true, 1.2f, 0.0f),
+                        rule3 = EndpointRule(false, 0.0f, 20.0f)
+                    ),
+                    enableEndpoint = true,
+                    decodingMethod = "greedy_search"
+                )
+            )
+
             val loadedVoskModel = Model(wakeInstaller.modelDir.absolutePath)
             voskModel = loadedVoskModel
             voskRecognizer = Recognizer(loadedVoskModel, SAMPLE_RATE.toFloat(), WAKE_GRAMMAR)
@@ -93,56 +132,38 @@ class LocalRussianVoiceRuntime(
                 setReferenceCounted(false)
                 acquire()
             }
-            onState(if (identity.hasOwner()) "Локальный детектор «Твин» активен. Скажи «Твин»." else "Локальные модели готовы. Сначала зарегистрируй свой голос.")
+            onState(
+                if (identity.hasOwner()) "Vosk + T-one готовы. Скажи «Твин»."
+                else "Локальные модели готовы. Сначала зарегистрируй свой голос."
+            )
+
             val pcm = ShortArray(CHUNK_SAMPLES)
             val utterance = ArrayList<Float>(SAMPLE_RATE * 8)
             while (running.get()) {
                 if (enrollmentRequested) {
                     enrollmentRequested = false
+                    releaseCommandStream()
                     performEnrollment(activeRecorder)
                     utterance.clear()
-                    awaitingCommand = false
                     armWakeWord()
                     onState("Голос владельца зарегистрирован. Скажи «Твин».")
                     continue
                 }
+
                 val count = activeRecorder.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
                 if (count <= 0) {
                     if (count == AudioRecord.ERROR_DEAD_OBJECT) error("Служба микрофона была остановлена Android")
                     continue
                 }
                 for (i in 0 until count) utterance.add(pcm[i] / 32768.0f)
-                if (utterance.size > SAMPLE_RATE * 12) utterance.subList(0, utterance.size - SAMPLE_RATE * 8).clear()
+                if (utterance.size > SAMPLE_RATE * 12) {
+                    utterance.subList(0, utterance.size - SAMPLE_RATE * 8).clear()
+                }
 
-                val current = voskRecognizer ?: continue
-                if (current.acceptWaveForm(pcm, count)) {
-                    val text = runCatching { JSONObject(current.result).optString("text") }.getOrDefault("")
-                    val captured = utterance.toFloatArray()
-                    utterance.clear()
-                    current.reset()
-                    if (text.isNotBlank() && rms(captured) >= 0.0035f) handleUtterance(text, captured, activeRecorder)
-                } else if (!awaitingCommand) {
-                    // Switch to full speech as soon as the constrained recognizer hears the wake word.
-                    // Replay the buffered prefix so "Твин, открой..." can be spoken as one sentence.
-                    val partial = runCatching { JSONObject(current.partialResult).optString("partial") }.getOrDefault("")
-                    if (WAKE_REGEX.containsMatchIn(normalize(partial))) {
-                        awaitingCommand = true
-                        current.setGrammar(FREE_SPEECH_GRAMMAR)
-                        current.reset()
-                        val prefix = utterance.toFloatArray()
-                        val replay = ShortArray(prefix.size) { i ->
-                            (prefix[i].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
-                        }
-                        val replayEnded = replay.isNotEmpty() && current.acceptWaveForm(replay, replay.size)
-                        onState("«Твин» распознано. Слушаю команду.")
-                        if (replayEnded) {
-                            val replayText = runCatching { JSONObject(current.result).optString("text") }.getOrDefault("")
-                            val captured = utterance.toFloatArray()
-                            utterance.clear()
-                            current.reset()
-                            if (replayText.isNotBlank()) handleUtterance(replayText, captured, activeRecorder)
-                        }
-                    }
+                if (awaitingCommand) {
+                    feedCommandRecognizer(pcm, count, utterance, activeRecorder)
+                } else {
+                    feedWakeRecognizer(pcm, count, utterance, activeRecorder)
                 }
             }
         } catch (error: Throwable) {
@@ -154,43 +175,97 @@ class LocalRussianVoiceRuntime(
             runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
             wakeLock = null
             recorder = null
+            releaseCommandStream()
+            runCatching { commandRecognizer?.release() }; commandRecognizer = null
             runCatching { voskRecognizer?.close() }; voskRecognizer = null
             runCatching { voskModel?.close() }; voskModel = null
             extractor?.release(); extractor = null
         }
     }
 
-    private fun handleUtterance(text: String, samples: FloatArray, audioRecord: AudioRecord) {
-        val normalized = normalize(text)
-        if (!awaitingCommand) {
-            if (!WAKE_REGEX.containsMatchIn(normalized)) return
-            if (!identity.hasOwner()) {
-                onState("Сначала зарегистрируй голос владельца кнопкой «Записать мой голос».")
-                armWakeWord()
-                return
+    private fun feedWakeRecognizer(
+        pcm: ShortArray,
+        count: Int,
+        utterance: ArrayList<Float>,
+        audioRecord: AudioRecord
+    ) {
+        val wake = voskRecognizer ?: return
+        if (wake.acceptWaveForm(pcm, count)) {
+            val text = runCatching { JSONObject(wake.result).optString("text") }.getOrDefault("")
+            val captured = utterance.toFloatArray()
+            utterance.clear()
+            wake.reset()
+            if (WAKE_REGEX.containsMatchIn(normalize(text))) beginCommandRecognition(captured)
+        } else {
+            val partial = runCatching { JSONObject(wake.partialResult).optString("partial") }.getOrDefault("")
+            if (WAKE_REGEX.containsMatchIn(normalize(partial))) {
+                // Switch immediately and replay the buffered prefix to T-one so a single phrase works.
+                beginCommandRecognition(utterance.toFloatArray())
             }
-            awaitingCommand = true
-            listenForCommand()
-            onState("Слово «Твин» распознано локально. Жду команду владельца.")
-            speakWithMicPaused(audioRecord, "Да, слушаю. Скажи команду.")
-            return
         }
+    }
 
-        val commandText = WAKE_REGEX.replace(normalized, " ").trim()
-        if (commandText.isBlank()) {
-            onState("Слово «Твин» распознано. Жду команду.")
-            speakWithMicPaused(audioRecord, "Да, слушаю. Скажи команду.")
+    private fun beginCommandRecognition(prefix: FloatArray) {
+        if (!identity.hasOwner()) {
+            onState("Сначала зарегистрируй голос владельца кнопкой «Записать мой голос».")
+            armWakeWord()
             return
         }
-        if (commandText == "unk" || commandText.contains(" unk ")) {
-            onState("Не расслышала команду. Повтори её.")
-            speakWithMicPaused(audioRecord, "Не расслышала. Повтори команду.")
+        val recognizer = commandRecognizer ?: run {
+            onState("Модель распознавания команд не готова")
+            armWakeWord()
+            return
+        }
+        releaseCommandStream()
+        val stream = recognizer.createStream()
+        commandStream = stream
+        awaitingCommand = true
+        // T-one's streaming model expects 8 kHz. Add the recommended 300 ms left padding.
+        stream.acceptWaveform(FloatArray(ASR_LEFT_PADDING), ASR_SAMPLE_RATE)
+        if (prefix.isNotEmpty()) {
+            stream.acceptWaveform(downsampleTo8k(prefix), ASR_SAMPLE_RATE)
+            while (recognizer.isReady(stream)) recognizer.decode(stream)
+        }
+        voskRecognizer?.reset()
+        onState("«Твин» распознано. Распознаю команду локально.")
+    }
+
+    private fun feedCommandRecognizer(
+        pcm: ShortArray,
+        count: Int,
+        utterance: ArrayList<Float>,
+        audioRecord: AudioRecord
+    ) {
+        val recognizer = commandRecognizer ?: return
+        val stream = commandStream ?: run {
+            commandStream = recognizer.createStream()
+            commandStream!!
+        }
+        stream.acceptWaveform(downsamplePcmTo8k(pcm, count), ASR_SAMPLE_RATE)
+        while (recognizer.isReady(stream)) recognizer.decode(stream)
+        if (recognizer.isEndpoint(stream)) {
+            val text = runCatching { recognizer.getResult(stream).text }.getOrDefault("")
+            val captured = utterance.toFloatArray()
+            utterance.clear()
+            releaseCommandStream()
+            if (text.isNotBlank() && rms(captured) >= 0.0035f) {
+                handleCommandText(text, captured, audioRecord)
+            } else {
+                continueListeningForCommand(audioRecord, "Не расслышала. Повтори команду.")
+            }
+        }
+    }
+
+    private fun handleCommandText(text: String, samples: FloatArray, audioRecord: AudioRecord) {
+        val normalized = normalize(text)
+        val commandText = WAKE_REGEX.replace(normalized, " ").trim()
+        if (commandText.isBlank() || commandText == "unk" || commandText.contains(" unk ")) {
+            continueListeningForCommand(audioRecord, "Да, слушаю. Скажи команду.")
             return
         }
         val embedding = runCatching { createEmbedding(samples) }.getOrNull()
         if (embedding == null) {
-            onState("Фраза слишком короткая для проверки голоса. Повтори команду целиком.")
-            speakWithMicPaused(audioRecord, "Скажи команду чуть длиннее, чтобы я могла проверить голос.")
+            continueListeningForCommand(audioRecord, "Скажи команду чуть длиннее, чтобы я могла проверить голос.")
             return
         }
         val enrolled = identity.load()
@@ -204,19 +279,25 @@ class LocalRussianVoiceRuntime(
         executeCommandWithMicPaused(audioRecord, commandText)
     }
 
+    private fun continueListeningForCommand(audioRecord: AudioRecord, prompt: String) {
+        awaitingCommand = true
+        commandStream = commandRecognizer?.createStream()
+        onState("Жду повтор команды владельца.")
+        speakWithMicPaused(audioRecord, prompt)
+    }
+
     private fun armWakeWord() {
         awaitingCommand = false
+        releaseCommandStream()
         voskRecognizer?.let { recognizer ->
             recognizer.setGrammar(WAKE_GRAMMAR)
             recognizer.reset()
         }
     }
 
-    private fun listenForCommand() {
-        voskRecognizer?.let { recognizer ->
-            recognizer.setGrammar(FREE_SPEECH_GRAMMAR)
-            recognizer.reset()
-        }
+    private fun releaseCommandStream() {
+        runCatching { commandStream?.release() }
+        commandStream = null
     }
 
     private fun executeCommandWithMicPaused(audioRecord: AudioRecord, command: String) {
@@ -282,6 +363,18 @@ class LocalRussianVoiceRuntime(
         return result
     }
 
+    private fun downsamplePcmTo8k(pcm: ShortArray, count: Int): FloatArray =
+        FloatArray((count + 1) / 2) { index ->
+            val i = index * 2
+            if (i + 1 < count) (pcm[i] + pcm[i + 1]) / 65536.0f else pcm[i] / 32768.0f
+        }
+
+    private fun downsampleTo8k(samples: FloatArray): FloatArray =
+        FloatArray((samples.size + 1) / 2) { index ->
+            val i = index * 2
+            if (i + 1 < samples.size) (samples[i] + samples[i + 1]) * 0.5f else samples[i]
+        }
+
     private fun normalize(text: String): String = text.lowercase()
         .replace('ё', 'е')
         .replace(Regex("[^а-яa-z0-9\\s]"), " ")
@@ -307,11 +400,12 @@ class LocalRussianVoiceRuntime(
 
     companion object {
         private const val SAMPLE_RATE = 16_000
+        private const val ASR_SAMPLE_RATE = 8_000
+        private const val ASR_LEFT_PADDING = (ASR_SAMPLE_RATE * 0.3).toInt()
         private const val CHUNK_SAMPLES = 1_600
         private const val MIN_VERIFY_SECONDS = 1.35f
         private const val OWNER_THRESHOLD = 0.62f
         private const val WAKE_GRAMMAR = """["твин", "твинь", "[unk]"]"""
-        private const val FREE_SPEECH_GRAMMAR = "[]"
         private val WAKE_REGEX = Regex("""\bтвин(?:и|ь)?\b""")
     }
 }
