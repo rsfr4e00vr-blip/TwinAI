@@ -60,29 +60,6 @@ fun MemoryTab(context: Context) {
     var status by remember { mutableStateOf("Данные хранятся на устройстве-Складе. Записи можно удалять по отдельности.") }
     var busy by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && !busy) {
-            busy = true
-            thread {
-                val result = runCatching {
-                    val rawName = importedDisplayName(context, uri)
-                    val supported = setOf("txt", "md", "kt", "java", "py", "js", "ts", "json", "html", "css", "csv", "xml", "yaml", "yml", "sh")
-                    val extension = rawName.substringAfterLast('.', "").lowercase()
-                    val name = if (extension in supported) rawName else "$rawName.txt"
-                    val text = readImportedText(context, uri)
-                    require(text.isNotBlank()) { "В документе нет текста" }
-                    if (remote) client.addKnowledge(name, text) else core.knowledge.save(name, text)
-                }
-                memoryUi {
-                    result.onSuccess { status = "Документ «$it» добавлен в знания TwinAI" }
-                        .onFailure { status = "Не удалось импортировать документ: ${it.message}" }
-                    busy = false
-                    refresh()
-                }
-            }
-        }
-    }
-
     fun refresh() {
         busy = true
         thread {
@@ -123,6 +100,29 @@ fun MemoryTab(context: Context) {
                     status = "Загружено: ${it.notes.size} заметок · ${it.history.size} сообщений · ${it.documents.size} документов · ${it.skills.size} навыков"
                 }.onFailure { status = "Не удалось загрузить данные: ${it.message}" }
                 busy = false
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy) {
+            busy = true
+            thread {
+                val result = runCatching {
+                    val rawName = importedDisplayName(context, uri)
+                    val supported = setOf("txt", "md", "kt", "java", "py", "js", "ts", "json", "html", "css", "csv", "xml", "yaml", "yml", "sh")
+                    val extension = rawName.substringAfterLast('.', "").lowercase()
+                    val name = if (extension in supported) rawName else "$rawName.txt"
+                    val text = readImportedText(context, uri)
+                    require(text.isNotBlank()) { "В документе нет текста" }
+                    if (remote) client.addKnowledge(name, text) else core.knowledge.save(name, text)
+                }
+                memoryUi {
+                    result.onSuccess { status = "Документ «$it» добавлен в знания TwinAI" }
+                        .onFailure { status = "Не удалось импортировать документ: ${it.message}" }
+                    busy = false
+                    refresh()
+                }
             }
         }
     }
