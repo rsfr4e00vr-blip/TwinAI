@@ -17,6 +17,16 @@ object ShizukuDeviceController {
         private set
     @Volatile private var stateListener: ((String) -> Unit)? = null
 
+    init {
+        Shizuku.addBinderReceivedListenerSticky {
+            updateStatus("Shizuku запущен. Проверь разрешение TwinAI.")
+        }
+        Shizuku.addBinderDeadListener {
+            remote = null
+            updateStatus("Shizuku остановлен или потерял связь")
+        }
+    }
+
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
             remote = ITwinAIPrivilegedService.Stub.asInterface(service)
