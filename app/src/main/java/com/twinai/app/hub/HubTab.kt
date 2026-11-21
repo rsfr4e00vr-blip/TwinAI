@@ -32,7 +32,10 @@ fun HubTab() {
     var permissionRefresh by remember { mutableIntStateOf(0) }
     var shizukuStatus by remember { mutableStateOf(ShizukuDeviceController.status) }
     DisposableEffect(Unit) {
-        ShizukuDeviceController.setStateListener { shizukuStatus = it }
+        ShizukuDeviceController.setStateListener {
+            shizukuStatus = it
+            permissionRefresh++
+        }
         onDispose { ShizukuDeviceController.setStateListener(null) }
     }
     val shizukuAvailable = remember(permissionRefresh) { ShizukuDeviceController.isBinderAvailable() }
