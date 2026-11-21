@@ -38,7 +38,7 @@ class HubVoiceService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun handleCommand(phrase: String): String {
