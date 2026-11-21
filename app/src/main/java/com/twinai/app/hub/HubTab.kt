@@ -22,7 +22,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.twinai.app.shizuku.ShizukuDeviceController
 
 @Composable
 fun HubTab() {
@@ -31,16 +30,6 @@ fun HubTab() {
     var status by remember { mutableStateOf("Голосовая помощница выключена") }
     var permissionRefresh by remember { mutableIntStateOf(0) }
     var enrollAfterPermission by remember { mutableStateOf(false) }
-    var shizukuStatus by remember { mutableStateOf(ShizukuDeviceController.status) }
-    DisposableEffect(Unit) {
-        ShizukuDeviceController.setStateListener {
-            shizukuStatus = it
-            permissionRefresh++
-        }
-        onDispose { ShizukuDeviceController.setStateListener(null) }
-    }
-    val shizukuAvailable = remember(permissionRefresh) { ShizukuDeviceController.isBinderAvailable() }
-    val shizukuPermission = remember(permissionRefresh) { ShizukuDeviceController.hasPermission() }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -180,89 +169,9 @@ fun HubTab() {
         if (nativeResult.isNotBlank()) Text(nativeResult, style = MaterialTheme.typography.bodySmall)
 
         Divider()
-        Text("Дополнительные привилегии (необязательно)", style = MaterialTheme.typography.titleMedium)
-        Text(shizukuStatus)
-        OutlinedButton(onClick = {
-            runCatching {
-                when {
-                    !shizukuAvailable -> {
-                        val launch = context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-                        if (launch != null) context.startActivity(launch)
-                        else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
-                    }
-                    !shizukuPermission -> ShizukuDeviceController.requestPermission()
-                    else -> ShizukuDeviceController.bind(context)
-                }
-            }.onFailure { shizukuStatus = it.message ?: "Не удалось подключить Shizuku" }
-            permissionRefresh++
-        }, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                when {
-                    !shizukuAvailable -> "Установить / запустить Shizuku"
-                    !shizukuPermission -> "Разрешить TwinAI через Shizuku"
-                    ShizukuDeviceController.isConnected() -> "Системное управление подключено"
-                    else -> "Подключить расширенное управление"
-                }
-            )
-        }
-        if (ShizukuDeviceController.isConnected()) {
-            OutlinedButton(onClick = { ShizukuDeviceController.unbind(); permissionRefresh++ }, modifier = Modifier.fillMaxWidth()) {
-                Text("Отключить Shizuku")
-            }
-        }
-
-        var shizukuBrightness by remember { mutableFloatStateOf(128f) }
-        var shizukuTimeout by remember { mutableFloatStateOf(60_000f) }
-        var shizukuAnimation by remember { mutableFloatStateOf(1f) }
-        var shizukuPackage by remember { mutableStateOf("") }
-        var shizukuResult by remember { mutableStateOf("") }
-        if (ShizukuDeviceController.isConnected()) {
-            OutlinedButton(onClick = {
-                runCatching {
-                    shizukuBrightness = ShizukuDeviceController.getScreenBrightness().coerceIn(0, 255).toFloat()
-                    shizukuResult = ShizukuDeviceController.getDeviceInfo()
-                }.onFailure { shizukuResult = it.message ?: "Не удалось прочитать параметры устройства" }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Считать параметры устройства") }
-
-            Text("Яркость экрана: ${shizukuBrightness.toInt()}/255")
-            Slider(value = shizukuBrightness, onValueChange = { shizukuBrightness = it }, valueRange = 0f..255f)
-            OutlinedButton(onClick = {
-                runCatching { shizukuResult = ShizukuDeviceController.setScreenBrightness(shizukuBrightness.toInt()) }
-                    .onFailure { shizukuResult = it.message ?: "Не удалось изменить яркость" }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Применить яркость") }
-
-            Text("Автовыключение экрана: ${(shizukuTimeout / 1000).toInt()} сек.")
-            Slider(value = shizukuTimeout, onValueChange = { shizukuTimeout = it }, valueRange = 15_000f..1_800_000f)
-            OutlinedButton(onClick = {
-                runCatching { shizukuResult = ShizukuDeviceController.setScreenTimeout(shizukuTimeout.toInt()) }
-                    .onFailure { shizukuResult = it.message ?: "Не удалось изменить таймаут" }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Применить таймаут экрана") }
-
-            Text("Скорость системной анимации: ${"%.2f".format(java.util.Locale.US, shizukuAnimation)}")
-            Slider(value = shizukuAnimation, onValueChange = { shizukuAnimation = it }, valueRange = 0f..2f, steps = 19)
-            OutlinedButton(onClick = {
-                runCatching { shizukuResult = ShizukuDeviceController.setAnimationScale(shizukuAnimation) }
-                    .onFailure { shizukuResult = it.message ?: "Не удалось изменить анимацию" }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Применить скорость анимации") }
-
-            OutlinedTextField(
-                value = shizukuPackage,
-                onValueChange = { shizukuPackage = it.trim() },
-                label = { Text("Пакет приложения для остановки") },
-                placeholder = { Text("com.example.app") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedButton(onClick = {
-                runCatching { shizukuResult = ShizukuDeviceController.forceStopApp(shizukuPackage) }
-                    .onFailure { shizukuResult = it.message ?: "Не удалось остановить приложение" }
-            }, enabled = shizukuPackage.matches(Regex("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")), modifier = Modifier.fillMaxWidth()) {
-                Text("Остановить указанное приложение")
-            }
-            if (shizukuResult.isNotBlank()) Text(shizukuResult, style = MaterialTheme.typography.bodySmall)
-        }
+        Text("Управление телефоном без дополнительных приложений", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Shizuku нужен только для дополнительных ADB-уровневых функций, например изменения масштаба анимации и принудительной остановки приложений. Обычное управление яркостью и таймером уже встроено в TwinAI.",
+            "TwinAI работает самостоятельно. Для управления экраном и нажатий включи встроенную службу специальных возможностей TwinAI в настройках Android. Для яркости и таймера экрана выдай TwinAI системное разрешение «Изменение системных настроек». Устанавливать Shizuku, ADB-приложения или другие помощники не нужно. Некоторые защищённые системные операции Android не разрешает обычным приложениям — TwinAI сообщит об ограничении, а не будет требовать установить ещё одну программу.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
