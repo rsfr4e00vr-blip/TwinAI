@@ -246,7 +246,19 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     var pocketKey by remember { mutableStateOf(core.pocketPalApiKey) }
     var installed by remember { mutableStateOf(ModelDownloader.isDownloaded(context, selectedId)) }
     var downloadBusy by remember { mutableStateOf(false) }
+    var pocketPalInstalled by remember {
+        mutableStateOf(runCatching { context.packageManager.getLaunchIntentForPackage("com.pocketpalai") != null }.getOrDefault(false))
+    }
     var status by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            pocketPalInstalled = runCatching {
+                context.packageManager.getLaunchIntentForPackage("com.pocketpalai") != null
+            }.getOrDefault(false)
+            delay(2500)
+        }
+    }
 
     LaunchedEffect(selectedId) {
         while (true) {
@@ -375,7 +387,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
                 if (launch != null) context.startActivity(launch)
                 else context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.pocketpalai")))
             }.onFailure { say("Не удалось открыть PocketPal: ${it.message}") }
-        }) { Text("Открыть / установить PocketPal") }
+        }) { Text(if (pocketPalInstalled) "Открыть PocketPal ✓" else "Установить PocketPal") }
         Text("Важно: Local API должен быть включён в самом PocketPal. В официальной сборке функция может требовать PocketPal Plus. TwinAI подключается к серверу только на этом телефоне через 127.0.0.1; не включай доступ по локальной сети без необходимости.", color = Color(0xFFE0B86B), style = MaterialTheme.typography.bodySmall)
     } else {
         Text("Встроенная модель TwinAI работает отдельно от PocketPal. Выбранная GGUF-модель запускается внутри приложения.", color = muted, style = MaterialTheme.typography.bodySmall)
