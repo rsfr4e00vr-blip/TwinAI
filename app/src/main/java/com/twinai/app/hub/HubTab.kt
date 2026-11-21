@@ -63,6 +63,10 @@ fun HubTab() {
             (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(context.packageName)
     }
     val allReady = micGranted && notificationsGranted && accessibilityGranted && batteryExempt
+    val nativeWriteAccess = remember(permissionRefresh) { NativeDeviceController.canModifySettings(context) }
+    var nativeBrightness by remember { mutableFloatStateOf(128f) }
+    var nativeTimeout by remember { mutableFloatStateOf(60_000f) }
+    var nativeResult by remember { mutableStateOf("") }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         permissionRefresh++
@@ -123,7 +127,47 @@ fun HubTab() {
         if (allReady) Text("✓ Все запрошенные доступы предоставлены.", color = MaterialTheme.colorScheme.primary)
 
         Divider()
-        Text("Расширенное управление Android", style = MaterialTheme.typography.titleMedium)
+        Text("Управление Android без Shizuku", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Основные настройки TwinAI меняет встроенными средствами Android. Отдельное приложение Shizuku для яркости и таймера экрана не требуется.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (!nativeWriteAccess) {
+            OutlinedButton(
+                onClick = { runCatching { context.startActivity(NativeDeviceController.settingsPermissionIntent(context)) }
+                    .onFailure { nativeResult = it.message ?: "Не удалось открыть настройки разрешения" } },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Разрешить TwinAI изменять системные настройки") }
+        } else {
+            OutlinedButton(onClick = {
+                runCatching {
+                    nativeBrightness = NativeDeviceController.brightness(context).coerceIn(0, 255).toFloat()
+                    nativeTimeout = NativeDeviceController.screenTimeout(context).coerceIn(15_000, 1_800_000).toFloat()
+                    nativeResult = NativeDeviceController.deviceInfo()
+                }.onFailure { nativeResult = it.message ?: "Не удалось прочитать настройки" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Считать параметры телефона") }
+            Text("Яркость экрана: ${nativeBrightness.toInt()}/255")
+            Slider(value = nativeBrightness, onValueChange = { nativeBrightness = it }, valueRange = 0f..255f)
+            OutlinedButton(onClick = {
+                runCatching {
+                    NativeDeviceController.setBrightness(context, nativeBrightness.toInt())
+                    nativeResult = "Яркость изменена."
+                }.onFailure { nativeResult = it.message ?: "Не удалось изменить яркость" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Применить яркость") }
+            Text("Автовыключение экрана: ${(nativeTimeout / 1000).toInt()} сек.")
+            Slider(value = nativeTimeout, onValueChange = { nativeTimeout = it }, valueRange = 15_000f..1_800_000f)
+            OutlinedButton(onClick = {
+                runCatching {
+                    NativeDeviceController.setScreenTimeout(context, nativeTimeout.toInt())
+                    nativeResult = "Таймер экрана изменён."
+                }.onFailure { nativeResult = it.message ?: "Не удалось изменить таймер" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Применить таймер экрана") }
+        }
+        if (nativeResult.isNotBlank()) Text(nativeResult, style = MaterialTheme.typography.bodySmall)
+
+        Divider()
+        Text("Дополнительные привилегии (необязательно)", style = MaterialTheme.typography.titleMedium)
         Text(shizukuStatus)
         OutlinedButton(onClick = {
             runCatching {
@@ -205,7 +249,7 @@ fun HubTab() {
             if (shizukuResult.isNotBlank()) Text(shizukuResult, style = MaterialTheme.typography.bodySmall)
         }
         Text(
-            "Нужен отдельный Shizuku: запусти его через Wireless debugging на Android 11+ или через root. ADB-права всё равно ограничены Android.",
+            "Shizuku нужен только для дополнительных ADB-уровневых функций, например изменения масштаба анимации и принудительной остановки приложений. Обычное управление яркостью и таймером уже встроено в TwinAI.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -220,7 +264,7 @@ fun HubTab() {
             status = "Запись образцов голоса: говори непрерывно на каждом из трёх четырёхсекундных этапов."
         }, modifier = Modifier.fillMaxWidth()) { Text("Записать мой голос · 3 образца") }
 
-        Text("Скажи «Твин, открой YouTube» одной фразой или отдельно «Твин», затем команду: «назад», «домой», «уведомления», «быстрые настройки», «громче», «введи текст», «прочитай экран» или задай вопрос нейросети. С подключённым Shizuku доступны команды «яркость 50%», «таймаут экрана 60», «скорость анимации 0.5», «останови приложение Telegram». Команды выполняются только после локальной проверки голоса владельца.")
+        Text("Скажи «Твин, открой YouTube» одной фразой или отдельно «Твин», затем команду: «назад», «домой», «уведомления», «быстрые настройки», «громче», «введи текст», «прочитай экран» или задай вопрос нейросети. Без Shizuku доступны яркость и таймер экрана; с подключённым Shizuku дополнительно доступны команды «скорость анимации 0.5» и «останови приложение Telegram». Команды выполняются только после локальной проверки голоса владельца.")
         Text("Irina ONNX, русское распознавание и проверка голоса работают локально после первой загрузки моделей. Голосовой профиль хранится в зашифрованном виде в Android Keystore.")
         Divider()
         Text("Приложения на телефоне · нажми для запуска")
