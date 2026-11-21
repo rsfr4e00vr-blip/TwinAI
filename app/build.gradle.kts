@@ -9,7 +9,7 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.twinai.app"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 35
         versionCode = 10
         versionName = "0.7.0-offline-voice"
@@ -28,6 +28,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    packaging { jniLibs { pickFirsts += setOf("lib/arm64-v8a/libc++_shared.so") } }
 }
 
 dependencies {
