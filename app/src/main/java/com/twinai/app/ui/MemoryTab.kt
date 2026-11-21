@@ -1,8 +1,12 @@
 package com.twinai.app.ui
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +19,28 @@ import androidx.compose.ui.unit.dp
 import com.twinai.app.connect.client.MasterClient
 import com.twinai.app.core.TwinCore
 import kotlin.concurrent.thread
+
+private fun importedDisplayName(context: Context, uri: Uri): String =
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported.txt"
+
+private fun readImportedText(context: Context, uri: Uri, limit: Int = 500_000): String {
+    val input = context.contentResolver.openInputStream(uri) ?: error("Не удалось открыть документ")
+    return input.bufferedReader(Charsets.UTF_8).use { reader ->
+        val output = StringBuilder()
+        val buffer = CharArray(8192)
+        var total = 0
+        while (true) {
+            val count = reader.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= limit) { "Документ слишком большой. Максимум 500 000 символов." }
+            output.append(buffer, 0, count)
+        }
+        output.toString()
+    }
+}
 
 private val memoryMainHandler = Handler(Looper.getMainLooper())
 private fun memoryUi(block: () -> Unit) { memoryMainHandler.post(block) }
@@ -34,6 +60,28 @@ fun MemoryTab(context: Context) {
     var status by remember { mutableStateOf("Данные хранятся на устройстве-Складе. Записи можно удалять по отдельности.") }
     var busy by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy) {
+            busy = true
+            thread {
+                val result = runCatching {
+                    val rawName = importedDisplayName(context, uri)
+                    val supported = setOf("txt", "md", "kt", "java", "py", "js", "ts", "json", "html", "css", "csv", "xml", "yaml", "yml", "sh")
+                    val extension = rawName.substringAfterLast('.', "").lowercase()
+                    val name = if (extension in supported) rawName else "$rawName.txt"
+                    val text = readImportedText(context, uri)
+                    require(text.isNotBlank()) { "В документе нет текста" }
+                    if (remote) client.addKnowledge(name, text) else core.knowledge.save(name, text)
+                }
+                memoryUi {
+                    result.onSuccess { status = "Документ «$it» добавлен в знания TwinAI" }
+                        .onFailure { status = "Не удалось импортировать документ: ${it.message}" }
+                    busy = false
+                    refresh()
+                }
+            }
+        }
+    }
 
     fun refresh() {
         busy = true
@@ -113,6 +161,14 @@ fun MemoryTab(context: Context) {
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             sections.forEach { name -> FilterChip(selected = section == name, onClick = { section = name }, label = { Text(name) }) }
+        }
+        if (section == "Документы") {
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript")) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Импортировать текст / Markdown / код") }
+            Text("Документы сохраняются на Складе и используются как контекст для ответов. PDF и изображения пока не индексируются.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (rows.isEmpty()) Text("В этом разделе пока нет записей.")
         LazyColumn(Modifier.heightIn(max = 430.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
