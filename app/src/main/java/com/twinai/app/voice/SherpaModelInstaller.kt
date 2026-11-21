@@ -41,7 +41,6 @@ class SherpaModelInstaller(context: Context) {
     fun isReady(): Boolean =
         File(piperDir, "ru_RU-irina-medium.onnx").isFile &&
         File(piperDir, "tokens.txt").isFile &&
-        File(piperDir, "espeak-ng-data").isDirectory &&
         File(asrDir, "model.onnx").isFile &&
         File(asrDir, "tokens.txt").isFile &&
         speakerFile.isFile
