@@ -65,13 +65,17 @@ class SystemActionTool(private val context: Context) : AgentTool {
         val a = jsonArgs(input)
         val intent: Intent = when (a.optString("action")) {
             "wifi_settings" -> Intent(Settings.ACTION_WIFI_SETTINGS)
+            "bluetooth_settings" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            "display_settings" -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
+            "sound_settings" -> Intent(Settings.ACTION_SOUND_SETTINGS)
+            "accessibility_settings" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             "settings" -> Intent(Settings.ACTION_SETTINGS)
             "open_url" -> {
                 val url = a.optString("url")
                 if (!url.startsWith("http://") && !url.startsWith("https://")) return ToolResult(false, "Нужен http(s) адрес")
                 Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
             }
-            else -> return ToolResult(false, "Неизвестное действие. Доступны: wifi_settings, settings, open_url")
+            else -> return ToolResult(false, "Неизвестное действие. Доступны: wifi_settings, bluetooth_settings, display_settings, sound_settings, accessibility_settings, settings, open_url")
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching {
