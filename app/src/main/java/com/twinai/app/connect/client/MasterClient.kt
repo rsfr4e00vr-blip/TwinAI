@@ -18,8 +18,11 @@ class MasterClient(context: Context) {
     private var token: String
         get() = prefs.getString("token", "") ?: ""
         set(v) { prefs.edit().putString("token", v).apply() }
-    val paired: Boolean get() = token.isNotEmpty() && host.isNotEmpty()
+    val paired: Boolean get() = token.isNotBlank() && host.isNotBlank()
     fun unpair() { token = "" }
+
+    private fun authError(): IOException =
+        IOException("HTTP 401 Unauthorized: привязка больше не действительна. Создай новый код на Складе и привяжи Мастер заново.")
 
     private fun open(path: String, method: String, timeoutMs: Int): HttpURLConnection {
         val c = URL("http://$host:$port$path").openConnection() as HttpURLConnection
@@ -43,7 +46,11 @@ class MasterClient(context: Context) {
                     if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toString().toByteArray()) } }
                     val code = c.responseCode
                     val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
-                    if (code !in 200..299) throw IOException("HTTP $code ${text.take(100)}")
+                    if (code == 401) {
+                        token = ""
+                        throw authError()
+                    }
+                    if (code !in 200..299) throw IOException("HTTP $code ${text.take(160)}")
                     return JSONObject(text)
                 } finally { c.disconnect() }
             } catch (e: Exception) {
@@ -54,13 +61,21 @@ class MasterClient(context: Context) {
         throw IOException("Склад временно недоступен: ${last?.message ?: "нет ответа"}", last)
     }
 
+    @Synchronized
     fun pair(code: String, deviceName: String) {
+        require(host.isNotBlank()) { "Сначала укажи IP или найди Склад в Wi-Fi." }
+        require(code.matches(Regex("\\d{6}"))) { "Код привязки должен содержать ровно 6 цифр." }
         token = ""
         val r = call("/v1/pairing/request", "POST", JSONObject().put("code", code).put("device", deviceName))
-        token = r.getString("token")
+        val received = r.optString("token")
+        require(received.length >= 32) { "Склад вернул некорректный токен привязки." }
+        token = received
     }
 
-    fun status(): JSONObject = call("/v1/status", "GET")
+    fun status(): JSONObject {
+        check(paired) { "Устройство ещё не привязано. Сначала введи шестизначный код со Склада." }
+        return call("/v1/status", "GET")
+    }
 
     fun projects(): List<String> {
         val a = call("/v1/projects", "GET").getJSONArray("files")
@@ -105,26 +120,39 @@ class MasterClient(context: Context) {
     fun clearProfileIdentity(): Boolean = call("/v1/profile/clear_identity", "POST", JSONObject()).optBoolean("deleted")
 
     fun chat(message: String, onToken: (String) -> Unit): String {
+        check(paired) { "Мастер не привязан к Складу. Открой Twin Connect и выполни привязку." }
         val c = open("/v1/chat/stream", "POST", 180_000)
-        c.doOutput = true
-        c.outputStream.use { it.write(JSONObject().put("message", message).toString().toByteArray()) }
-        if (c.responseCode !in 200..299) throw IOException("HTTP ${c.responseCode}")
-        val sb = StringBuilder()
-        c.inputStream.bufferedReader().useLines { lines ->
-            for (line in lines) {
-                if (!line.startsWith("data:")) continue
-                val o = runCatching { JSONObject(line.removePrefix("data:").trim()) }.getOrNull() ?: continue
-                if (o.has("error")) throw IOException(o.getString("error"))
-                if (o.optBoolean("done")) break
-                val t = o.optString("t")
-                if (t.isNotEmpty()) { sb.append(t); onToken(t) }
+        try {
+            c.doOutput = true
+            c.outputStream.use { it.write(JSONObject().put("message", message).toString().toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            if (code == 401) {
+                token = ""
+                throw authError()
             }
+            if (code !in 200..299) {
+                val errorBody = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IOException("HTTP $code ${errorBody.take(160)}")
+            }
+            val sb = StringBuilder()
+            c.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                for (line in lines) {
+                    if (!line.startsWith("data:")) continue
+                    val o = runCatching { JSONObject(line.removePrefix("data:").trim()) }.getOrNull() ?: continue
+                    if (o.has("error")) throw IOException(o.getString("error"))
+                    if (o.optBoolean("done")) break
+                    val t = o.optString("t")
+                    if (t.isNotEmpty()) { sb.append(t); onToken(t) }
+                }
+            }
+            return sb.toString()
+        } finally {
+            c.disconnect()
         }
-        c.disconnect()
-        return sb.toString()
     }
 
     fun task(prompt: String): String {
+        check(paired) { "Мастер не привязан к Складу. Открой Twin Connect и выполни привязку." }
         val r = call("/v1/tasks", "POST", JSONObject().put("prompt", prompt), timeoutMs = 600_000)
         val err = r.optString("error")
         return if (r.optString("status") == "SUCCEEDED") r.optString("summary") else "Задача не выполнена: $err"
