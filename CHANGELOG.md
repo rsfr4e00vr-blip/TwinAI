@@ -1,4 +1,4 @@
-# Changelog
+# Changelog\n\n## 0.9.0 — PocketPal companion backend (development)\n- Add a two-option inference selector in Warehouse: embedded TwinAI Local or separate PocketPal AI.\n- Connect to PocketPal's loopback OpenAI-compatible API (/v1/models and /v1/chat/completions), with optional bearer key.\n- Add setup instructions and security/feature limitations.\n- PocketPal remains separately installed; TwinAI does not redistribute its APK or unlock PocketPal Plus.\n- Android CI and real-device integration tests are required before calling the update release-ready.\n\n
 
 ## 0.8.0 — Local model library (development)
 - Select Qwen2.5 0.5B Instruct or Qwen2.5-Coder 1.5B GGUF.

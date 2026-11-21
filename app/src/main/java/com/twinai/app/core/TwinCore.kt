@@ -10,6 +10,7 @@ import com.twinai.app.core.agent.ToolRegistry
 import com.twinai.app.core.ai.ChatMessage
 import com.twinai.app.core.ai.LlamaServerModel
 import com.twinai.app.core.ai.NativeLlama
+import com.twinai.app.core.ai.PocketPalModel
 import com.twinai.app.core.ai.ModelDownloader
 import com.twinai.app.core.ai.ModelCatalog
 import com.twinai.app.core.ai.OfflineModel
@@ -64,19 +65,31 @@ class TwinCore private constructor(private val appContext: Context) {
         get() = prefs.getString("selected_model_id", ModelCatalog.DEFAULT_ID) ?: ModelCatalog.DEFAULT_ID
         set(value) { if (ModelCatalog.find(value) != null) prefs.edit().putString("selected_model_id", value).apply() }
 
+    /** Active inference provider: twinai (embedded) or pocketpal (separate companion app). */
+    var aiBackend: String
+        get() = prefs.getString("ai_backend", "twinai") ?: "twinai"
+        set(value) { if (value == "twinai" || value == "pocketpal") prefs.edit().putString("ai_backend", value).apply() }
+
+    var pocketPalUrl: String
+        get() = prefs.getString("pocketpal_url", "http://127.0.0.1:8080") ?: "http://127.0.0.1:8080"
+        set(value) { prefs.edit().putString("pocketpal_url", value.trim().trimEnd('/')).apply() }
+
+    /** Optional bearer token, stored in TwinAI's private app preferences (never shared with the LAN). */
+    var pocketPalApiKey: String
+        get() = prefs.getString("pocketpal_api_key", "") ?: ""
+        set(value) { prefs.edit().putString("pocketpal_api_key", value.trim()).apply() }
+
     fun listProjectFiles(): List<String> = sandbox.root.walkTopDown().filter { it.isFile }.take(200)
         .map { it.relativeTo(sandbox.root).path + " (${it.length()} B)" }.toList()
 
     fun model(): TextModel {
+        if (aiBackend == "pocketpal") return PocketPalModel(pocketPalUrl, pocketPalApiKey)
         val spec = ModelCatalog.find(selectedModelId) ?: ModelCatalog.default()
         return if (ModelDownloader.isDownloaded(appContext, spec.id)) NativeLlama(ModelDownloader.modelFile(appContext, spec.id))
         else LlamaServerModel(modelUrl)
     }
     fun modelReady(): Boolean = model().isReady()
-    fun modelAvailable(): Boolean {
-        val spec = ModelCatalog.find(selectedModelId) ?: ModelCatalog.default()
-        return if (ModelDownloader.isDownloaded(appContext, spec.id)) true else LlamaServerModel(modelUrl).isReady()
-    }
+    fun modelAvailable(): Boolean = modelReady()
 
     private val systemPrompt = """
         Ты — TwinAI, персональная ИИ-помощница пользователя. У тебя женский образ и характер современной девушки-зумера: дружелюбная, живая, уверенная, сообразительная, немного дерзкая и с лёгким уместным юмором. Общайся естественно, как близкая умная подруга: иногда используй современный разговорный сленг, но не переигрывай, не вставляй мемы в каждое предложение и не превращай ответы в кринж. Уважай пользователя, не сюсюкай и не заигрывай.
