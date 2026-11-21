@@ -6,13 +6,14 @@ import java.util.Locale
 /** Runs a small, validated set of device settings as the Shizuku-approved shell user. */
 @Keep
 class TwinAIPrivilegedService : ITwinAIPrivilegedService.Stub() {
-    override fun getDeviceInfo(): String = runCommand(
-        "printf '%s\\n' " +
-            "'Manufacturer: '"$(getprop ro.product.manufacturer)" " +
-            "'Model: '"$(getprop ro.product.model)" " +
-            "'Android: '"$(getprop ro.build.version.release)" " +
-            "'SDK: '"$(getprop ro.build.version.sdk)""
-    )
+    override fun getDeviceInfo(): String = listOf(
+        "Manufacturer: ${readProp("ro.product.manufacturer")}",
+        "Model: ${readProp("ro.product.model")}",
+        "Android: ${readProp("ro.build.version.release")}",
+        "SDK: ${readProp("ro.build.version.sdk")}"
+    ).joinToString("\\n")
+
+    private fun readProp(key: String): String = runCommand("getprop $key")
 
     override fun getScreenBrightness(): Int =
         runCommand("settings get system screen_brightness").trim().toIntOrNull() ?: -1
