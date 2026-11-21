@@ -3,7 +3,7 @@
 ## Components
 
 - Speech output: Sherpa-ONNX OfflineTts with the Piper/VITS Russian voice ru_RU-irina-medium.onnx.
-- Speech input and wake phrase: Vosk small Russian model. While idle, the recognizer uses a constrained grammar containing «твин» and «твинь» only. After activation it switches to the model's full language graph for command recognition, then returns to the wake grammar. Audio is processed locally as 16 kHz mono PCM.
+- Speech input and wake phrase: Vosk small Russian model. While idle, the recognizer uses a constrained grammar containing «твин» and «твинь» only. As soon as the wake word appears in partial recognition, it switches to the model's full language graph and replays the buffered audio prefix, so «Твин, открой…» can be spoken in one phrase. It returns to the wake grammar after the command. Audio is processed locally as 16 kHz mono PCM.
 - Owner voice check: ERes2Net speaker embedding model. The user enrolls three four-second samples. A normalized profile vector is stored as AES-GCM ciphertext; the key is generated in Android Keystore and is not exported.
 - Background audio: microphone foreground service plus a partial CPU wake lock while listening.
 
