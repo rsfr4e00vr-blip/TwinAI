@@ -24,7 +24,12 @@ class SherpaModelInstaller(context: Context) {
         root.mkdirs()
         ensureArchive(PIPER_URL, PIPER_ARCHIVE, piperDir, "ru_RU-irina-medium.onnx", 1_000_000L, PIPER_MD5, onProgress)
         ensureArchive(ESPEAK_URL, ESPEAK_ARCHIVE, File(piperDir, "espeak-ng-data"), "phontab", 1L, null, onProgress)
-        ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", 130_000_000L, null, onProgress)
+        runCatching {
+            ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", 130_000_000L, null, onProgress)
+            require(File(asrDir, "tokens.txt").isFile) { "В архиве T-one отсутствует tokens.txt" }
+        }.onFailure {
+            onProgress("T-one недоступна; использую резервное распознавание Vosk: ${it.message}")
+        }
         if (!speakerFile.isFile || speakerFile.length() != SPEAKER_SIZE || sha256(speakerFile) != SPEAKER_SHA256) {
             onProgress("Загружаю модель распознавания владельца…")
             speakerFile.delete()
@@ -35,7 +40,6 @@ class SherpaModelInstaller(context: Context) {
         }
         require(File(piperDir, "tokens.txt").isFile) { "В архиве Irina отсутствует tokens.txt" }
         require(File(piperDir, "espeak-ng-data/phontab").isFile) { "Не установлены данные фонемизации eSpeak-NG" }
-        require(File(asrDir, "model.onnx").isFile && File(asrDir, "tokens.txt").isFile) { "Русская модель распознавания команд повреждена" }
         require(md5(File(piperDir, "ru_RU-irina-medium.onnx")) == PIPER_MD5) { "Контрольная сумма голоса Irina не совпала" }
         onProgress("Офлайн-голосовые модели готовы")
     }
@@ -44,8 +48,11 @@ class SherpaModelInstaller(context: Context) {
         File(piperDir, "ru_RU-irina-medium.onnx").isFile &&
         File(piperDir, "tokens.txt").isFile &&
         File(piperDir, "espeak-ng-data/phontab").isFile &&
-        File(asrDir, "model.onnx").isFile && File(asrDir, "tokens.txt").isFile &&
         speakerFile.isFile
+
+    fun isCommandAsrReady(): Boolean =
+        File(asrDir, "model.onnx").isFile && File(asrDir, "model.onnx").length() >= 130_000_000L &&
+            File(asrDir, "tokens.txt").isFile
 
     private fun ensureArchive(
         url: String,
