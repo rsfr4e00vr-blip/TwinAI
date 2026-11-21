@@ -69,8 +69,9 @@ class LocalRussianVoiceRuntime(
                     provider = "cpu"
                 )
             )
-            voskModel = Model(wakeInstaller.modelDir.absolutePath)
-            voskRecognizer = Recognizer(voskModel, SAMPLE_RATE.toFloat(), WAKE_GRAMMAR).apply {
+            val loadedVoskModel = Model(wakeInstaller.modelDir.absolutePath)
+            voskModel = loadedVoskModel
+            voskRecognizer = Recognizer(loadedVoskModel, SAMPLE_RATE.toFloat(), WAKE_GRAMMAR).apply {
                 setEndpointerDelays(5.0f, 0.7f, 15.0f)
             }
 
