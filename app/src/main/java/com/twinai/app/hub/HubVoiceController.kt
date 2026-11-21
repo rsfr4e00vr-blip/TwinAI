@@ -64,7 +64,7 @@ class HubVoiceController(
     fun startContinuous() = runtime.start()
     fun stopContinuous() = runtime.stop()
     fun enrollOwner() = runtime.requestOwnerEnrollment()
-    fun isContinuous() = true
+    fun isContinuous() = runtime.isRunning()
 
     fun destroy() {
         runtime.stop()
