@@ -90,7 +90,7 @@ A Python 3.10+ command-line controller is included in `pc_master/`. It can pair 
 
 The development branch adds the Sherpa-ONNX Android runtime, Russian Piper/VITS Irina speech output, local Russian Vosk grammar-constrained wake detection and speech recognition, a «Твин» activation gate, three-sample speaker enrollment and encrypted owner-embedding storage using Android Keystore. Models are downloaded to private app storage on first launch; microphone audio is processed locally by this voice pipeline.
 
-Open the **Hub** tab, start TwinAI, wait for the model installation status to finish, then choose **Записать мой голос · 3 образца** and speak continuously during each four-second sample. Say «Твин» before a command. A short wake-only utterance arms the assistant; the following full command is speaker-checked before execution.
+Open the **Hub** tab, start TwinAI, wait for the model installation status to finish, then choose **Записать мой голос · 3 образца** and speak continuously during each four-second sample. Say «Твин, открой Telegram» in one phrase, or say «Твин» and wait for the prompt before giving the command. The assistant switches from wake grammar to full Russian recognition as soon as the wake word is heard; the command is speaker-checked before execution.
 
 The **Memory** tab manages notes, chat history, the permanent user profile, knowledge documents and learned skills. Each entry can be deleted individually or an entire section can be cleared. User-taught skills and imported text documents are retrieved into future answers; this is memory/skill retrieval, not fine-tuning model weights.
 
