@@ -30,6 +30,7 @@ fun HubTab() {
     var active by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Голосовая помощница выключена") }
     var permissionRefresh by remember { mutableIntStateOf(0) }
+    var enrollAfterPermission by remember { mutableStateOf(false) }
     var shizukuStatus by remember { mutableStateOf(ShizukuDeviceController.status) }
     DisposableEffect(Unit) {
         ShizukuDeviceController.setStateListener {
@@ -73,10 +74,22 @@ fun HubTab() {
         val mic = grants[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (mic) {
-            startVoice(context)
-            active = true
-            status = "TwinAI запущена. При первом старте скачает локальные модели."
-        } else status = "Без доступа к микрофону я не смогу слушать команды."
+            val intent = Intent(context, HubVoiceService::class.java)
+            if (enrollAfterPermission) {
+                intent.action = HubVoiceService.ACTION_ENROLL_OWNER
+                ContextCompat.startForegroundService(context, intent)
+                active = true
+                status = "Начинаю запись трёх образцов голоса. Говори непрерывно во время каждого этапа."
+                enrollAfterPermission = false
+            } else {
+                startVoice(context)
+                active = true
+                status = "TwinAI запущена. При первом старте скачает локальные модели."
+            }
+        } else {
+            enrollAfterPermission = false
+            status = "Без доступа к микрофону я не смогу слушать команды."
+        }
     }
 
     val pm = context.packageManager
@@ -256,12 +269,14 @@ fun HubTab() {
 
         OutlinedButton(onClick = {
             val enroll = Intent(context, HubVoiceService::class.java).setAction(HubVoiceService.ACTION_ENROLL_OWNER)
-            if (active) context.startService(enroll)
-            else if (micGranted) {
+            if (micGranted) {
                 ContextCompat.startForegroundService(context, enroll)
                 active = true
-            } else permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-            status = "Запись образцов голоса: говори непрерывно на каждом из трёх четырёхсекундных этапов."
+                status = "Запись образцов голоса: говори непрерывно на каждом из трёх четырёхсекундных этапов."
+            } else {
+                enrollAfterPermission = true
+                permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+            }
         }, modifier = Modifier.fillMaxWidth()) { Text("Записать мой голос · 3 образца") }
 
         Text("Скажи «Твин, открой YouTube» одной фразой или отдельно «Твин», затем команду: «назад», «домой», «уведомления», «быстрые настройки», «громче», «введи текст», «прочитай экран» или задай вопрос нейросети. Без Shizuku доступны яркость и таймер экрана; с подключённым Shizuku дополнительно доступны команды «скорость анимации 0.5» и «останови приложение Telegram». Команды выполняются только после локальной проверки голоса владельца.")
