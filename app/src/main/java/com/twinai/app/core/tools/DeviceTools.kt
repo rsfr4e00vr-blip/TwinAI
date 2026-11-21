@@ -34,7 +34,8 @@ class OpenAppTool(private val context: Context) : AgentTool {
     }
 }
 
-    private fun executeShizukuAction(action: String, args: JSONObject): ToolResult = runCatching {
+private fun executeShizukuAction(action: String, args: JSONObject): ToolResult {
+    return runCatching {
         val result = when (action) {
             "system_info" -> ShizukuDeviceController.getDeviceInfo()
             "system_brightness_read" -> {
@@ -45,10 +46,11 @@ class OpenAppTool(private val context: Context) : AgentTool {
             "system_timeout_set" -> ShizukuDeviceController.setScreenTimeout(args.optInt("milliseconds", -1))
             "system_animation_scale" -> ShizukuDeviceController.setAnimationScale(args.optDouble("scale", -1.0).toFloat())
             "system_force_stop_app" -> ShizukuDeviceController.forceStopApp(args.optString("package"))
-            else -> return ToolResult(false, "Неизвестное действие расширенного управления: $action")
+            else -> error("Неизвестное действие расширенного управления: $action")
         }
         ToolResult(true, result)
     }.getOrElse { ToolResult(false, it.message ?: "Shizuku-команда не выполнена") }
+}
 
 class DeviceControlTool(private val context: Context) : AgentTool {
     override val name = "device_control"
