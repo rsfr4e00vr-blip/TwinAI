@@ -40,18 +40,18 @@ class HubAccessibilityService : AccessibilityService() {
                 root?.recycle()
                 if (ok) "Прокручиваю вверх" else "Не нашла область для прокрутки"
             }
-            else -> "Команда пока не поддерживается службой управления экраном"
+            else -> "Чел, я пока не умею делать именно это через Android. Дай мне нужное разрешение или выбери поддерживаемую команду — не буду делать вид, что получилось."
         }
     }
 
     private fun clickByText(label: String): String {
-        val root = rootInActiveWindow ?: return "Не удалось прочитать текущий экран"
+        val root = rootInActiveWindow ?: return "Ой, Android не дал мне прочитать этот экран. Возможно, приложение защищает своё содержимое."
         return try {
             val nodes = root.findAccessibilityNodeInfosByText(label)
             val target = nodes.firstOrNull { it.isClickable } ?: nodes.firstOrNull()
             val clicked = target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
             nodes.forEach { it.recycle() }
-            if (clicked) "Нажимаю: $label" else "Не нашла элемент: $label"
+            if (clicked) "Нажимаю: $label" else "Хм, не вижу на экране «$label». Может, он называется немного иначе?"
         } finally { root.recycle() }
     }
 
