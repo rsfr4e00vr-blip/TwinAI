@@ -50,7 +50,8 @@ private fun Dashboard(context: android.content.Context) {
     val historyStore = remember { BatteryHistoryStore(context) }
     historyStore.record(snapshot)
     var tab by remember { mutableStateOf("Overview") }
-    var immersiveMode by remember { mutableStateOf(false) }
+    val uiPrefs = remember { context.getSharedPreferences("twinai_ui", android.content.Context.MODE_PRIVATE) }
+    var immersiveMode by remember { mutableStateOf(uiPrefs.getBoolean("immersive_mode", false)) }
     SideEffect {
         (context as? Activity)?.window?.let { window ->
             WindowCompat.setDecorFitsSystemWindows(window, !immersiveMode)
@@ -74,7 +75,10 @@ private fun Dashboard(context: android.content.Context) {
                     Text("Personal Local AI Agent", color = Color(0xFF9EADBD))
                 }
                 }
-                TextButton(onClick = { immersiveMode = !immersiveMode }) {
+                TextButton(onClick = {
+                    immersiveMode = !immersiveMode
+                    uiPrefs.edit().putBoolean("immersive_mode", immersiveMode).apply()
+                }) {
                     Text(if (immersiveMode) "Обычный вид" else "На весь экран", color = Color(0xFF67DCA3))
                 }
             }
