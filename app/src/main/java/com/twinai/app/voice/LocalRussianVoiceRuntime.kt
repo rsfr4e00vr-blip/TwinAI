@@ -217,11 +217,12 @@ class LocalRussianVoiceRuntime(
             return
         }
         releaseCommandStream()
-        val stream = recognizer.createStream()
+        val stream = createCommandStream() ?: run {
+            armWakeWord()
+            return
+        }
         commandStream = stream
         awaitingCommand = true
-        // T-one's streaming model expects 8 kHz. Add the recommended 300 ms left padding.
-        stream.acceptWaveform(FloatArray(ASR_LEFT_PADDING), ASR_SAMPLE_RATE)
         if (prefix.isNotEmpty()) {
             stream.acceptWaveform(downsampleTo8k(prefix), ASR_SAMPLE_RATE)
             while (recognizer.isReady(stream)) recognizer.decode(stream)
@@ -281,7 +282,7 @@ class LocalRussianVoiceRuntime(
 
     private fun continueListeningForCommand(audioRecord: AudioRecord, prompt: String) {
         awaitingCommand = true
-        commandStream = commandRecognizer?.createStream()
+        commandStream = createCommandStream()
         onState("Жду повтор команды владельца.")
         speakWithMicPaused(audioRecord, prompt)
     }
@@ -292,6 +293,14 @@ class LocalRussianVoiceRuntime(
         voskRecognizer?.let { recognizer ->
             recognizer.setGrammar(WAKE_GRAMMAR)
             recognizer.reset()
+        }
+    }
+
+    private fun createCommandStream(): OnlineStream? {
+        val recognizer = commandRecognizer ?: return null
+        return recognizer.createStream().apply {
+            // T-one's streaming model expects 8 kHz and benefits from 300 ms left padding.
+            acceptWaveform(FloatArray(ASR_LEFT_PADDING), ASR_SAMPLE_RATE)
         }
     }
 
@@ -401,7 +410,7 @@ class LocalRussianVoiceRuntime(
     companion object {
         private const val SAMPLE_RATE = 16_000
         private const val ASR_SAMPLE_RATE = 8_000
-        private const val ASR_LEFT_PADDING = (ASR_SAMPLE_RATE * 0.3).toInt()
+        private const val ASR_LEFT_PADDING = 2_400
         private const val CHUNK_SAMPLES = 1_600
         private const val MIN_VERIFY_SECONDS = 1.35f
         private const val OWNER_THRESHOLD = 0.62f
