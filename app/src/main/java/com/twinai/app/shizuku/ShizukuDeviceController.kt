@@ -1,10 +1,11 @@
 package com.twinai.app.shizuku
 
 import android.content.ComponentName
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
-import com.twinai.app.BuildConfig
 import rikka.shizuku.Shizuku
 
 /** Optional, user-authorized ADB/root bridge. It never executes arbitrary model-generated shell text. */
@@ -57,15 +58,17 @@ object ShizukuDeviceController {
         updateStatus("Ожидаю разрешение Shizuku")
     }
 
-    fun bind() {
+    fun bind(context: Context) {
         check(hasPermission()) { "Нет разрешения Shizuku. Подтверди его в приложении Shizuku." }
         if (remote != null) return
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val isDebuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         val serviceArgs = Shizuku.UserServiceArgs(
-            ComponentName(BuildConfig.APPLICATION_ID, TwinAIPrivilegedService::class.java.name)
+            ComponentName(context.packageName, TwinAIPrivilegedService::class.java.name)
         ).daemon(false)
             .processNameSuffix("twinai-system")
-            .debuggable(BuildConfig.DEBUG)
-            .version(BuildConfig.VERSION_CODE)
+            .debuggable(isDebuggable)
+            .version(packageInfo.longVersionCode.toInt())
         args = serviceArgs
         Shizuku.bindUserService(serviceArgs, connection)
         updateStatus("Подключаю системный сервис…")
