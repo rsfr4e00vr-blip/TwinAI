@@ -129,9 +129,9 @@ fun HubTab() {
         if (allReady) Text("✓ Все запрошенные доступы предоставлены.", color = MaterialTheme.colorScheme.primary)
 
         Divider()
-        Text("Управление Android без Shizuku", style = MaterialTheme.typography.titleMedium)
+        Text("Управление Android", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Основные настройки TwinAI меняет встроенными средствами Android. Отдельное приложение Shizuku для яркости и таймера экрана не требуется.",
+            "TwinAI самостоятельно меняет доступные системные настройки через встроенные средства Android. Дополнительные приложения для этого не нужны.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
