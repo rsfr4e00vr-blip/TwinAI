@@ -7,7 +7,7 @@ import android.provider.Settings
 import com.twinai.app.core.agent.AgentTool
 import com.twinai.app.core.agent.ToolResult
 import com.twinai.app.hub.HubAccessibilityService
-import com.twinai.app.shizuku.ShizukuDeviceController
+import com.twinai.app.hub.NativeDeviceController
 import org.json.JSONObject
 
 private fun jsonArgs(input: String): JSONObject = runCatching { JSONObject(input) }.getOrElse { JSONObject() }
@@ -34,33 +34,36 @@ class OpenAppTool(private val context: Context) : AgentTool {
     }
 }
 
-private fun executeShizukuAction(action: String, args: JSONObject): ToolResult {
+private fun executeNativeAction(context: Context, action: String, args: JSONObject): ToolResult {
     return runCatching {
         val result = when (action) {
-            "system_info" -> ShizukuDeviceController.getDeviceInfo()
-            "system_brightness_read" -> {
-                val value = ShizukuDeviceController.getScreenBrightness()
-                if (value < 0) "Не удалось прочитать яркость" else "Текущая яркость: $value/255"
+            "system_info" -> NativeDeviceController.deviceInfo()
+            "system_brightness_read" -> "Текущая яркость: ${NativeDeviceController.brightness(context)}/255"
+            "system_brightness_set" -> {
+                NativeDeviceController.setBrightness(context, args.optInt("value", -1))
+                "Яркость изменена."
             }
-            "system_brightness_set" -> ShizukuDeviceController.setScreenBrightness(args.optInt("value", -1))
-            "system_timeout_set" -> ShizukuDeviceController.setScreenTimeout(args.optInt("milliseconds", -1))
-            "system_animation_scale" -> ShizukuDeviceController.setAnimationScale(args.optDouble("scale", -1.0).toFloat())
-            "system_force_stop_app" -> ShizukuDeviceController.forceStopApp(args.optString("package"))
-            else -> error("Неизвестное действие расширенного управления: $action")
+            "system_timeout_set" -> {
+                NativeDeviceController.setScreenTimeout(context, args.optInt("milliseconds", -1))
+                "Таймер экрана изменён."
+            }
+            "system_animation_scale", "system_force_stop_app" ->
+                return ToolResult(false, "Эта защищённая операция недоступна обычному приложению Android. Дополнительные приложения не требуются и не будут запрашиваться.")
+            else -> return ToolResult(false, "Неизвестное действие системного управления: $action")
         }
         ToolResult(true, result)
-    }.getOrElse { ToolResult(false, it.message ?: "Shizuku-команда не выполнена") }
+    }.getOrElse { ToolResult(false, it.message ?: "Системная команда не выполнена") }
 }
 
 class DeviceControlTool(private val context: Context) : AgentTool {
     override val name = "device_control"
-    override val description = """device_control {"action":"tap","x":540,"y":1200} — Accessibility: back, home, recents, notifications, lock_screen, click_text, long_click_text, set_text, read_screen, find_text, quick_settings, power_dialog, split_screen, volume_up, volume_down, scroll_up, scroll_down, tap, swipe. Расширенное Shizuku: system_info, system_brightness_read, system_brightness_set {"value":120}, system_timeout_set {"milliseconds":60000}, system_animation_scale {"scale":0.5}, system_force_stop_app {"package":"com.example.app"}. Все изменения требуют подтверждения пользователя."""
+    override val description = """device_control {"action":"tap","x":540,"y":1200} — Accessibility: back, home, recents, notifications, lock_screen, click_text, long_click_text, set_text, read_screen, find_text, quick_settings, power_dialog, split_screen, volume_up, volume_down, scroll_up, scroll_down, tap, swipe. Системные настройки Android: system_info, system_brightness_read, system_brightness_set {"value":120}, system_timeout_set {"milliseconds":60000}. Защищённые shell-операции недоступны обычному приложению."""
     override val requiresApproval = true
     override suspend fun execute(input: String): ToolResult {
         val a = jsonArgs(input)
         val action = a.optString("action")
         if (action.isBlank()) return ToolResult(false, "Не указано действие")
-        if (action.startsWith("system_")) return executeShizukuAction(action, a)
+        if (action.startsWith("system_")) return executeNativeAction(context, action, a)
         val service = HubAccessibilityService.instance
             ?: return ToolResult(false, "Служба специальных возможностей TwinAI не включена",
                 "Включи: Настройки → Специальные возможности → TwinAI. Без неё Android запрещает управлять экраном.")
