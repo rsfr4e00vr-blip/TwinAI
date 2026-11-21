@@ -202,6 +202,10 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
                 val arr = JSONArray(); core.knowledge.files().forEach { arr.put(it) }
                 respond(out, 200, JSONObject().put("files", arr))
             }
+            method == "POST" && path == "/v1/knowledge/add" -> {
+                val name = core.knowledge.save(body.optString("name"), body.optString("text"))
+                respond(out, 200, JSONObject().put("ok", true).put("name", name))
+            }
             method == "POST" && path == "/v1/knowledge/delete" ->
                 respond(out, 200, JSONObject().put("deleted", core.knowledge.delete(body.optString("name"))))
             method == "POST" && path == "/v1/knowledge/clear" ->
