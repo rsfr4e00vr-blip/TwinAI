@@ -57,3 +57,5 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Requires the user to install/start Shizuku and explicitly grant TwinAI permission.
 - Exposes only validated, allowlisted settings and force-stop operations; arbitrary model-generated shell execution is intentionally blocked.
 - ADB shell rights are not root and vary by device/Android version.
+
+- Knowledge import supports text, Markdown, source code and searchable PDF text layers (25 MB / 300 page / 150k extracted-character bounds); scanned PDFs still need OCR.
