@@ -15,11 +15,11 @@
 4. Select «Записать мой голос · 3 образца» and speak for the full duration of all three sample windows.
 5. Say «Твин», then give a complete command. Very short phrases are rejected because they do not contain enough speech for speaker verification.
 
-The Vosk Russian archive is about 44 MB; its model may use about 300 MB RAM while loaded. The Piper voice, eSpeak-NG data and ERes2Net speaker model add further storage. Model downloads require network access once. Recognition and synthesis are local after successful installation.
+The Vosk Russian archive is about 45 MB and the T-one command model about 138 MB. Vosk may use about 300 MB RAM while loaded; T-one adds further working memory. The Piper voice, eSpeak-NG data and ERes2Net speaker model add further storage. Model downloads require network access once. Recognition and synthesis are local after successful installation.
 
 ## Important limits
 
-- The «Твин» detector is Vosk grammar-constrained keyword recognition, not a tiny standalone neural KWS network. The Russian small model is approximately 45 MB and may use around 300 MB RAM. Grammar-based spotting can still miss pronunciations or false-trigger; device testing is required.
+- The «Твин» detector is Vosk grammar-constrained keyword recognition, not a tiny standalone neural KWS network. Full commands are transcribed by the separate streaming T-one CTC model. Grammar spotting can still miss pronunciations or false-trigger; command accuracy and real-time speed need device testing.
 - The ERes2Net model is trained on VoxCeleb speech and may be less sharp across languages; the threshold (0.62) is a starting value, not a calibrated biometric threshold. It must be tested with the owner's voice and other speakers on the target phone.
 - No certified liveness or replay-attack defence is implemented. Do not use voice similarity as a banking-grade or security-grade authenticator.
 - The foreground service and partial wake lock improve screen-off continuity but increase battery consumption. Android versions and OEM power managers may still stop or restrict the service. It cannot run when the phone is powered off.
