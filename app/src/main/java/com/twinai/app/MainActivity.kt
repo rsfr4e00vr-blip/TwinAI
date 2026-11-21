@@ -83,7 +83,7 @@ private fun Dashboard(context: android.content.Context) {
                     OptimizerCard(snapshot)
                 }
             }
-            Text("Stage 4 · Agent + Memory + Twin Connect · модель через llama-server (см. Devices)", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
+            Text("Stage 6 · Agent + Memory + Twin Connect + Offline Voice · модель через llama-server (см. Devices)", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
