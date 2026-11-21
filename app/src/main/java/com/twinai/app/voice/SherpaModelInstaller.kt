@@ -23,6 +23,7 @@ class SherpaModelInstaller(context: Context) {
     suspend fun ensureAll(onProgress: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
         root.mkdirs()
         ensureArchive(PIPER_URL, PIPER_ARCHIVE, piperDir, "ru_RU-irina-medium.onnx", onProgress)
+        ensureArchive(ESPEAK_URL, ESPEAK_ARCHIVE, File(piperDir, "espeak-ng-data"), "phontab", onProgress)
         ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", onProgress)
         if (!speakerFile.isFile || speakerFile.length() != SPEAKER_SIZE || sha256(speakerFile) != SPEAKER_SHA256) {
             onProgress("Загружаю модель распознавания владельца…")
@@ -33,6 +34,7 @@ class SherpaModelInstaller(context: Context) {
             }
         }
         require(File(piperDir, "tokens.txt").isFile) { "В архиве Irina отсутствует tokens.txt" }
+        require(File(piperDir, "espeak-ng-data/phontab").isFile) { "Не установлены данные фонемизации eSpeak-NG" }
         require(md5(File(piperDir, "ru_RU-irina-medium.onnx")) == PIPER_MD5) { "Контрольная сумма голоса Irina не совпала" }
         require(File(asrDir, "tokens.txt").isFile) { "В архиве ASR отсутствует tokens.txt" }
         onProgress("Офлайн-голосовые модели готовы")
@@ -41,6 +43,7 @@ class SherpaModelInstaller(context: Context) {
     fun isReady(): Boolean =
         File(piperDir, "ru_RU-irina-medium.onnx").isFile &&
         File(piperDir, "tokens.txt").isFile &&
+        File(piperDir, "espeak-ng-data/phontab").isFile &&
         File(asrDir, "model.onnx").isFile &&
         File(asrDir, "tokens.txt").isFile &&
         speakerFile.isFile
@@ -149,7 +152,9 @@ class SherpaModelInstaller(context: Context) {
         const val SPEAKER_FILE = "3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx"
         private const val PIPER_ARCHIVE = "irina-piper.tar.bz2"
         private const val ASR_ARCHIVE = "russian-streaming-asr.tar.bz2"
+        private const val ESPEAK_ARCHIVE = "espeak-ng-data.tar.bz2"
         private const val PIPER_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium.tar.bz2"
+        private const val ESPEAK_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2"
         private const val ASR_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-t-one-russian-2025-09-08.tar.bz2"
         private const val SPEAKER_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx"
         private const val SPEAKER_SIZE = 26_485_263L
