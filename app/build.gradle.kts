@@ -11,8 +11,8 @@ android {
         applicationId = "com.twinai.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.11.1-standalone"
+        versionCode = 16
+        versionName = "0.12.0-standalone"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake { cppFlags += listOf("-std=c++17", "-O3") }
