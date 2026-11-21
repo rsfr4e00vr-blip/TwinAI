@@ -23,7 +23,7 @@ On non-rooted devices, Shizuku started with Wireless debugging normally must be 
 - Set all three animation scales (0–2).
 - Force-stop an app by validated package name.
 
-Every agent invocation still requires user approval. Inputs are range-checked and package names are validated before shell commands are constructed.
+Hub exposes controls for reading device information, setting brightness, screen timeout and animation scales, and stopping an explicitly named app. The same allowlisted operations can be requested by voice after owner-speaker similarity checking: «яркость 50%», «таймаут экрана 60», «скорость анимации 0.5», «останови приложение Telegram». Inputs are range-checked and package names are validated before shell commands are constructed. Force-stop is destructive and should only be used when explicitly requested.
 
 ## Limits
 
