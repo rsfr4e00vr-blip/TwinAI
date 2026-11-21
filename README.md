@@ -102,3 +102,4 @@ Accessibility controls are user-enabled and include navigation, text/button inte
 - Безопасная staged-загрузка, проверка размера/сигнатуры GGUF и импорт локального файла.
 - PocketPal AI можно установить отдельно: [Google Play](https://play.google.com/store/apps/details?id=com.pocketpalai) или [официальные GitHub Releases](https://github.com/a-ghorbani/pocketpal-ai/releases). APK PocketPal и веса моделей не включаются в репозиторий.
 - Проверка CI и реального устройства остаётся обязательной перед объявлением релиза полностью проверенным.
+\n\n## 0.9.0 development — PocketPal as an optional second engine\n\nThe Warehouse can select either the embedded TwinAI Local GGUF engine or a separately installed PocketPal AI app through PocketPal's loopback OpenAI-compatible Local API. PocketPal must have a model loaded and its Local API server enabled (may require PocketPal Plus in store builds). See [PocketPal companion setup](docs/POCKETPAL_COMPANION.md).\n
