@@ -93,6 +93,9 @@ class HubAccessibilityService : AccessibilityService() {
     private fun home() = global(GLOBAL_ACTION_HOME, "Открываю главный экран")
     private fun recents() = global(GLOBAL_ACTION_RECENTS, "Открываю последние приложения")
     private fun notifications() = global(GLOBAL_ACTION_NOTIFICATIONS, "Открываю уведомления")
+    private fun lockScreen() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+        global(GLOBAL_ACTION_LOCK_SCREEN, "Блокирую экран")
+    else "Блокировка экрана требует Android 9 или выше"
     private fun quickSettings() = global(GLOBAL_ACTION_QUICK_SETTINGS, "Открываю быстрые настройки")
     private fun powerDialog() = global(GLOBAL_ACTION_POWER_DIALOG, "Открываю меню питания")
     private fun splitScreen() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
