@@ -89,6 +89,8 @@ class MasterClient(context: Context) {
         val a = call("/v1/knowledge", "GET").getJSONArray("files")
         return (0 until a.length()).map { a.getString(it) }
     }
+    fun addKnowledge(name: String, text: String): String =
+        call("/v1/knowledge/add", "POST", JSONObject().put("name", name).put("text", text)).optString("name")
     fun deleteKnowledge(name: String): Boolean = call("/v1/knowledge/delete", "POST", JSONObject().put("name", name)).optBoolean("deleted")
     fun clearKnowledge(): Int = call("/v1/knowledge/clear", "POST", JSONObject()).optInt("deleted")
     fun skills(): List<JSONObject> {
