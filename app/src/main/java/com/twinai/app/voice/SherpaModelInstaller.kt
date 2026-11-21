@@ -22,9 +22,9 @@ class SherpaModelInstaller(context: Context) {
 
     suspend fun ensureAll(onProgress: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
         root.mkdirs()
-        ensureArchive(PIPER_URL, PIPER_ARCHIVE, piperDir, "ru_RU-irina-medium.onnx", onProgress)
-        ensureArchive(ESPEAK_URL, ESPEAK_ARCHIVE, File(piperDir, "espeak-ng-data"), "phontab", onProgress)
-        ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", onProgress)
+        ensureArchive(PIPER_URL, PIPER_ARCHIVE, piperDir, "ru_RU-irina-medium.onnx", 1_000_000L, onProgress)
+        ensureArchive(ESPEAK_URL, ESPEAK_ARCHIVE, File(piperDir, "espeak-ng-data"), "phontab", 1L, onProgress)
+        ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", 100_000_000L, onProgress)
         if (!speakerFile.isFile || speakerFile.length() != SPEAKER_SIZE || sha256(speakerFile) != SPEAKER_SHA256) {
             onProgress("Загружаю модель распознавания владельца…")
             speakerFile.delete()
@@ -53,9 +53,11 @@ class SherpaModelInstaller(context: Context) {
         archiveName: String,
         destination: File,
         requiredName: String,
+        minimumBytes: Long,
         onProgress: (String) -> Unit
     ) {
-        if (File(destination, requiredName).isFile && File(destination, requiredName).length() > 1_000_000L) return
+        val installed = File(destination, requiredName)
+        if (installed.isFile && installed.length() >= minimumBytes) return
         onProgress("Загружаю ${destination.name} (первичная установка)…")
         val archive = File(root, "$archiveName.part")
         download(url, archive)
@@ -81,7 +83,7 @@ class SherpaModelInstaller(context: Context) {
         val temporary = if (destination.name.endsWith(".part")) destination else File(destination.parentFile, destination.name + ".part")
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
-            readTimeout = 60_000
+            readTimeout = 180_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "TwinAI-Android/0.7")
         }
