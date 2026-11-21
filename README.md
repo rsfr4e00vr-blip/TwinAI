@@ -84,3 +84,14 @@ Wake-word в фоне не включён: Android ограничивает за
 
 ## PC Master (Windows / Linux / macOS)
 A Python 3.10+ command-line controller is included in `pc_master/`. It can pair with the Warehouse, chat, inspect history/projects, teach skills and submit tasks. It stores only the Warehouse endpoint and access token. See `pc_master/README.md`.
+
+
+## TwinAI 0.7.0 — Offline voice and editable learning
+
+The development branch adds the Sherpa-ONNX Android runtime, Russian Piper/VITS Irina speech output, local Russian streaming speech recognition, a «Твин» activation gate, three-sample speaker enrollment and encrypted owner-embedding storage using Android Keystore. Models are downloaded to private app storage on first launch; microphone audio is processed locally by this voice pipeline.
+
+Open the **Hub** tab, start TwinAI, wait for the model installation status to finish, then choose **Записать мой голос · 3 образца** and speak continuously during each four-second sample. Say «Твин» before a command. A short wake-only utterance arms the assistant; the following full command is speaker-checked before execution.
+
+The **Memory** tab manages notes, chat history, the permanent user profile, knowledge documents and learned skills. Each entry can be deleted individually or an entire section can be cleared. User-taught skills and imported text documents are retrieved into future answers; this is memory/skill retrieval, not fine-tuning model weights.
+
+Accessibility controls are user-enabled and include navigation, text/button interaction, scrolling, gestures, screen text reading, quick settings, power dialog, split-screen and media volume. Android still blocks privileged operations such as silently changing secure settings, bypassing app sandboxing, or controlling the device while powered off.
