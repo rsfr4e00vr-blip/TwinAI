@@ -134,7 +134,7 @@ fun HubTab() {
                         else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
                     }
                     !shizukuPermission -> ShizukuDeviceController.requestPermission()
-                    else -> ShizukuDeviceController.bind()
+                    else -> ShizukuDeviceController.bind(context)
                 }
             }.onFailure { shizukuStatus = it.message ?: "Не удалось подключить Shizuku" }
             permissionRefresh++
