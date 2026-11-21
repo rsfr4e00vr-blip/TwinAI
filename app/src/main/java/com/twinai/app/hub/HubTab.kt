@@ -54,6 +54,7 @@ fun HubTab() {
     val allReady = micGranted && notificationsGranted && accessibilityGranted && batteryExempt
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        permissionRefresh++
         val mic = grants[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (mic) {
