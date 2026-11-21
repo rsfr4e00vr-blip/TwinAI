@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -49,7 +50,7 @@ private fun Dashboard(context: android.content.Context) {
     var snapshot by remember { mutableStateOf(DeviceDiagnostics.read(context)) }
     val historyStore = remember { BatteryHistoryStore(context) }
     historyStore.record(snapshot)
-    var tab by remember { mutableStateOf("Overview") }
+    var tab by rememberSaveable { mutableStateOf("Overview") }
     val uiPrefs = remember { context.getSharedPreferences("twinai_ui", android.content.Context.MODE_PRIVATE) }
     var immersiveMode by remember { mutableStateOf(uiPrefs.getBoolean("immersive_mode", false)) }
     SideEffect {
