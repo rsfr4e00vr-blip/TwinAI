@@ -1,5 +1,7 @@
 # TwinAI — Local-first Android AI Agent
 
+**Current development: 0.11.0 stability update (Android device validation still required)**
+
 **Stage 7 · version 0.10.0 (development update)**
 
 Один телефон (Склад / Master) хранит и запускает интеллект, память, проекты и инструменты.  
