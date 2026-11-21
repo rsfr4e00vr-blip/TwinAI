@@ -140,8 +140,10 @@ class LocalRussianVoiceRuntime(
                 acquire()
             }
             onState(
-                if (identity.hasOwner()) "Vosk + T-one готовы. Скажи «Твин»."
-                else "Локальные модели готовы. Сначала зарегистрируй свой голос."
+                if (identity.hasOwner()) {
+                    if (commandRecognizer != null) "Vosk-детектор + T-one распознавание команд готовы. Скажи «Твин»."
+                    else "Vosk работает в резервном режиме распознавания. Скажи «Твин»."
+                } else "Локальные модели готовы. Сначала зарегистрируй свой голос."
             )
 
             val pcm = ShortArray(CHUNK_SAMPLES)
