@@ -29,6 +29,7 @@ import com.twinai.app.core.agent.ApprovalGate
 import com.twinai.app.core.ai.ModelManager
 import com.twinai.app.core.ai.ModelDownloader
 import com.twinai.app.core.ai.ModelCatalog
+import com.twinai.app.core.ai.LlamaServerModel
 import java.io.File
 import java.util.Locale
 import kotlin.concurrent.thread
