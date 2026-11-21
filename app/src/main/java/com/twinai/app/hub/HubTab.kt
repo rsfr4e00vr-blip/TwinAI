@@ -125,9 +125,11 @@ fun HubTab() {
         OutlinedButton(onClick = {
             runCatching {
                 when {
-                    !shizukuAvailable -> context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/"))
-                    )
+                    !shizukuAvailable -> {
+                        val launch = context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                        if (launch != null) context.startActivity(launch)
+                        else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
+                    }
                     !shizukuPermission -> ShizukuDeviceController.requestPermission()
                     else -> ShizukuDeviceController.bind()
                 }
