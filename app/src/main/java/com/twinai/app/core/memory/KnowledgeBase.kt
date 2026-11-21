@@ -5,7 +5,7 @@ import java.io.File
 /** Local text knowledge base stored on the Warehouse phone. Keyword search only. */
 class KnowledgeBase(private val dir: File) {
     data class Hit(val file: String, val snippet: String)
-    private val exts = setOf("txt", "md", "kt", "java", "py", "js", "ts", "json", "html", "css", "csv", "xml", "yaml", "yml", "sh")
+    private val exts = setOf("txt", "md", "pdf", "kt", "java", "py", "js", "ts", "json", "html", "css", "csv", "xml", "yaml", "yml", "sh")
 
     init { dir.mkdirs() }
 
