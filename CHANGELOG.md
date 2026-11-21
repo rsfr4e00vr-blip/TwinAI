@@ -12,7 +12,7 @@
 
 
 ## 0.7.0 — Offline voice and editable learning (development)
-- Added Sherpa-ONNX Android runtime and first-run download/install of Russian Irina Piper/VITS, Russian streaming T-one ASR and ERes2Net speaker embedding model.
+- Added Sherpa-ONNX Android runtime and first-run download/install of Russian Irina Piper/VITS + eSpeak-NG, Vosk Russian grammar-constrained «Твин» wake detector and ERes2Net speaker embedding model.
 - Replaced Android SpeechRecognizer as the primary voice input with local streaming Russian recognition and «Твин» phrase gating.
 - Added three-sample owner voice enrollment, encrypted embedding storage with Android Keystore and speaker similarity checks before command execution.
 - Added partial CPU wake lock while the microphone foreground service is active; Android/OEM background restrictions still apply.
