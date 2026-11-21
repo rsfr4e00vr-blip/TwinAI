@@ -34,14 +34,20 @@ class VoiceIdentityStore(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val encrypted = cipher.doFinal(payload)
-        file.outputStream().use { output ->
+        val temporary = File(file.parentFile, file.name + ".tmp")
+        temporary.outputStream().use { output ->
             DataOutputStream(output).use { out ->
                 val iv = cipher.iv
                 out.writeInt(iv.size)
                 out.write(iv)
                 out.writeInt(encrypted.size)
                 out.write(encrypted)
+                out.flush()
             }
+        }
+        if (!temporary.renameTo(file)) {
+            temporary.copyTo(file, overwrite = true)
+            temporary.delete()
         }
     }
 
