@@ -34,7 +34,6 @@ class SherpaModelInstaller(context: Context) {
         }
         require(File(piperDir, "tokens.txt").isFile) { "В архиве Irina отсутствует tokens.txt" }
         require(md5(File(piperDir, "ru_RU-irina-medium.onnx")) == PIPER_MD5) { "Контрольная сумма голоса Irina не совпала" }
-        require(File(piperDir, "espeak-ng-data").isDirectory) { "В архиве Irina отсутствует espeak-ng-data" }
         require(File(asrDir, "tokens.txt").isFile) { "В архиве ASR отсутствует tokens.txt" }
         onProgress("Офлайн-голосовые модели готовы")
     }
