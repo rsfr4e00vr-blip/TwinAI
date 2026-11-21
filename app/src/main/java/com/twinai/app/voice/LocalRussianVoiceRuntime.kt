@@ -226,7 +226,7 @@ class LocalRussianVoiceRuntime(
         if (recognizer == null) {
             armWakeWord()
             onState("Детектор «Твин» работает, но T-one не установлена. Команды недоступны; подключи интернет и перезапусти TwinAI.")
-            onSpeak("Модель распознавания команд не установлена. Подключи интернет и перезапусти TwinAI.")
+            speakWithMicPaused(audioRecord, "Модель распознавания команд не установлена. Подключи интернет и перезапусти TwinAI.")
             return
         }
         releaseCommandStream()
