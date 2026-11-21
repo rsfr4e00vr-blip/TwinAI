@@ -10,7 +10,7 @@
 ## First start
 
 1. Grant microphone permission and start TwinAI from the Hub tab.
-2. The service downloads the Piper voice package, Russian streaming ASR archive (about 138 MB model, 8 kHz input) and speaker embedding model to app-private storage.
+2. The service downloads the Piper voice package, eSpeak-NG phonemizer data, the Russian Vosk wake/ASR archive (about 44 MB) and the speaker embedding model to app-private storage.
 3. The installer checks required model files, minimum archive sizes, the Irina ONNX MD5 and the speaker model SHA-256 before loading.
 4. Select «Записать мой голос · 3 образца» and speak for the full duration of all three sample windows.
 5. Say «Твин», then give a complete command. Very short phrases are rejected because they do not contain enough speech for speaker verification.
