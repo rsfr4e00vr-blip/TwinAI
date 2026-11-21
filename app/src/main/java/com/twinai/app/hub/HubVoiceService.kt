@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.twinai.app.MainActivity
+import com.twinai.app.core.TwinCore
 
 class HubVoiceService : Service() {
     private var controller: HubVoiceController? = null
@@ -19,40 +20,53 @@ class HubVoiceService : Service() {
         super.onCreate()
         createChannel()
         startInForeground()
-        controller = HubVoiceController(this, { phrase ->
-            val response = handleCommand(phrase)
-            controller?.speak(response)
-        }, { state ->
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.notify(NOTIFICATION_ID, notification(state))
-        })
+        controller = HubVoiceController(this, ::handleCommand) { state ->
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
+        }
         controller?.startContinuous()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            controller?.stopContinuous()
-            controller?.destroy()
-            controller = null
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                controller?.stopContinuous()
+                controller?.destroy()
+                controller = null
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_ENROLL_OWNER -> controller?.enrollOwner()
         }
         return START_NOT_STICKY
     }
 
     private fun handleCommand(phrase: String): String {
         val normalized = phrase.trim().lowercase()
-        return when {
-            normalized.startsWith("открой ") -> {
-                val appName = phrase.substringAfter(" ", "")
-                if (controller?.launchApp(appName) == true) "Уже открываю $appName." else "Чел, не нашла приложение «$appName». Проверь название."
-            }
-            HubAccessibilityService.instance == null ->
-                "Ой, Android пока не дал мне доступ к управлению экраном. Включи TwinAI в специальных возможностях."
-            else -> HubAccessibilityService.instance?.perform(phrase)
-                ?: "Чел, служба управления экраном сейчас недоступна."
+        if (normalized.startsWith("открой ")) {
+            val appName = phrase.substringAfter(" ").trim()
+            return if (controller?.launchApp(appName) == true) "Уже открываю $appName."
+            else "Не нашла приложение «$appName». Проверь название."
         }
+        val direct = directDeviceCommand(phrase)
+        if (direct != null) return direct
+        return runCatching { TwinCore.get(this).chat(phrase) }
+            .getOrElse { "Не смогла обработать запрос: ${it.message ?: "ошибка"}" }
+    }
+
+    private fun directDeviceCommand(phrase: String): String? {
+        val normalized = phrase.trim().lowercase()
+        val deviceVerbs = listOf(
+            "назад", "домой", "на главный", "рабочий стол", "последние приложения", "недавние",
+            "уведомлени", "быстрые настройки", "открой быстрые настройки", "меню питания", "открой меню питания",
+            "разделенный экран", "громче", "увеличь громкость", "тише", "уменьши громкость", "выключи звук",
+            "без звука", "заблокируй", "выключи экран", "нажми ", "долгое нажатие ", "введи ",
+            "прочитай экран", "что на экране", "найди на экране ", "прокрути ", "свайп ", "тап "
+        )
+        if (deviceVerbs.none { normalized.startsWith(it) || normalized == it.trim() }) return null
+        val service = HubAccessibilityService.instance
+            ?: return "Android пока не дал доступ к управлению экраном. Включи TwinAI в специальных возможностях."
+        return service.perform(phrase)
     }
 
     private fun createChannel() {
@@ -86,7 +100,7 @@ class HubVoiceService : Service() {
     }
 
     private fun startInForeground() {
-        val n = notification("Запускаю голосовой режим…")
+        val n = notification("Запускаю локальный голосовой движок…")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else startForeground(NOTIFICATION_ID, n)
@@ -102,6 +116,7 @@ class HubVoiceService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.twinai.app.hub.STOP_VOICE"
+        const val ACTION_ENROLL_OWNER = "com.twinai.app.hub.ENROLL_OWNER"
         private const val CHANNEL_ID = "twinai_voice"
         private const val NOTIFICATION_ID = 7312
     }
