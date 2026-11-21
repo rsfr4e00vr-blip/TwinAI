@@ -3,14 +3,14 @@
 ## Components
 
 - Speech output: Sherpa-ONNX OfflineTts with the Piper/VITS Russian voice ru_RU-irina-medium.onnx.
-- Speech input and wake phrase: Vosk small Russian model. While idle, the recognizer uses a constrained grammar containing «твин» and «твинь» only. As soon as the wake word appears in partial recognition, it switches to the model's full language graph and replays the buffered audio prefix, so «Твин, открой…» can be spoken in one phrase. It returns to the wake grammar after the command. Audio is processed locally as 16 kHz mono PCM.
+- Wake phrase: Vosk small Russian model with a constrained grammar containing «твин» and «твинь» only. Full command transcription: Sherpa-ONNX T-one streaming CTC Russian model (138 MB). As soon as the wake word appears in partial recognition, the buffered audio prefix is passed to T-one, so «Твин, открой…» can be spoken in one phrase. Microphone audio is captured as 16 kHz mono PCM and downsampled to T-one's 8 kHz input.
 - Owner voice check: ERes2Net speaker embedding model. The user enrolls three four-second samples. A normalized profile vector is stored as AES-GCM ciphertext; the key is generated in Android Keystore and is not exported.
 - Background audio: microphone foreground service plus a partial CPU wake lock while listening.
 
 ## First start
 
 1. Grant microphone permission and start TwinAI from the Hub tab.
-2. The service downloads the Piper voice package, eSpeak-NG phonemizer data, the Russian Vosk wake/ASR archive (about 44 MB) and the speaker embedding model to app-private storage.
+2. The service downloads the Piper voice package, eSpeak-NG phonemizer data, the Russian Vosk wake archive (about 45 MB), the T-one streaming command ASR model (about 138 MB) and the speaker embedding model to app-private storage.
 3. The installer checks required model files, minimum archive sizes, the Irina ONNX MD5 and the speaker model SHA-256 before loading.
 4. Select «Записать мой голос · 3 образца» and speak for the full duration of all three sample windows.
 5. Say «Твин», then give a complete command. Very short phrases are rejected because they do not contain enough speech for speaker verification.
