@@ -86,28 +86,35 @@ class LocalRussianVoiceRuntime(
                 )
             )
 
-            val asrModel = File(installer.asrDir, "model.onnx")
-            val asrTokens = File(installer.asrDir, "tokens.txt")
-            require(asrModel.isFile && asrTokens.isFile) { "Русская модель T-one не установлена" }
-            commandRecognizer = OnlineRecognizer(
-                config = OnlineRecognizerConfig(
-                    featConfig = FeatureConfig(sampleRate = ASR_SAMPLE_RATE, featureDim = 80),
-                    modelConfig = OnlineModelConfig(
-                        toneCtc = OnlineToneCtcModelConfig(model = asrModel.absolutePath),
-                        tokens = asrTokens.absolutePath,
-                        numThreads = 2,
-                        debug = false,
-                        provider = "cpu"
-                    ),
-                    endpointConfig = EndpointConfig(
-                        rule1 = EndpointRule(false, 2.4f, 0.0f),
-                        rule2 = EndpointRule(true, 1.2f, 0.0f),
-                        rule3 = EndpointRule(false, 0.0f, 20.0f)
-                    ),
-                    enableEndpoint = true,
-                    decodingMethod = "greedy_search"
-                )
-            )
+            commandRecognizer = if (installer.isCommandAsrReady()) {
+                runCatching {
+                    val asrModel = File(installer.asrDir, "model.onnx")
+                    val asrTokens = File(installer.asrDir, "tokens.txt")
+                    OnlineRecognizer(
+                        config = OnlineRecognizerConfig(
+                            featConfig = FeatureConfig(sampleRate = ASR_SAMPLE_RATE, featureDim = 80),
+                            modelConfig = OnlineModelConfig(
+                                toneCtc = OnlineToneCtcModelConfig(model = asrModel.absolutePath),
+                                tokens = asrTokens.absolutePath,
+                                numThreads = 2,
+                                debug = false,
+                                provider = "cpu"
+                            ),
+                            endpointConfig = EndpointConfig(
+                                rule1 = EndpointRule(false, 2.4f, 0.0f),
+                                rule2 = EndpointRule(true, 1.2f, 0.0f),
+                                rule3 = EndpointRule(false, 0.0f, 20.0f)
+                            ),
+                            enableEndpoint = true,
+                            decodingMethod = "greedy_search"
+                        )
+                    )
+                }.onFailure { onState("T-one не загрузилась; включаю резервное распознавание Vosk: ${it.message}") }
+                    .getOrNull()
+            } else {
+                onState("T-one не установлена; использую резервное распознавание Vosk")
+                null
+            }
 
             val loadedVoskModel = Model(wakeInstaller.modelDir.absolutePath)
             voskModel = loadedVoskModel
@@ -211,24 +218,28 @@ class LocalRussianVoiceRuntime(
             armWakeWord()
             return
         }
-        val recognizer = commandRecognizer ?: run {
-            onState("Модель распознавания команд не готова")
-            armWakeWord()
+        val recognizer = commandRecognizer
+        releaseCommandStream()
+        awaitingCommand = true
+        if (recognizer == null) {
+            voskRecognizer?.let {
+                it.setGrammar(FREE_SPEECH_GRAMMAR)
+                it.reset()
+            }
+            onState("«Твин» распознано. Команду распознаёт резервная модель Vosk.")
             return
         }
-        releaseCommandStream()
         val stream = createCommandStream() ?: run {
             armWakeWord()
             return
         }
         commandStream = stream
-        awaitingCommand = true
         if (prefix.isNotEmpty()) {
             stream.acceptWaveform(downsampleTo8k(prefix), ASR_SAMPLE_RATE)
             while (recognizer.isReady(stream)) recognizer.decode(stream)
         }
         voskRecognizer?.reset()
-        onState("«Твин» распознано. Распознаю команду локально.")
+        onState("«Твин» распознано. Распознаю команду моделью T-one.")
     }
 
     private fun feedCommandRecognizer(
@@ -237,7 +248,18 @@ class LocalRussianVoiceRuntime(
         utterance: ArrayList<Float>,
         audioRecord: AudioRecord
     ) {
-        val recognizer = commandRecognizer ?: return
+        val recognizer = commandRecognizer
+        if (recognizer == null) {
+            val wake = voskRecognizer ?: return
+            if (wake.acceptWaveForm(pcm, count)) {
+                val text = runCatching { JSONObject(wake.result).optString("text") }.getOrDefault("")
+                val captured = utterance.toFloatArray()
+                utterance.clear()
+                wake.reset()
+                if (text.isNotBlank() && rms(captured) >= 0.0035f) handleCommandText(text, captured, audioRecord)
+            }
+            return
+        }
         val stream = commandStream ?: run {
             commandStream = recognizer.createStream()
             commandStream!!
@@ -282,7 +304,13 @@ class LocalRussianVoiceRuntime(
 
     private fun continueListeningForCommand(audioRecord: AudioRecord, prompt: String) {
         awaitingCommand = true
-        commandStream = createCommandStream()
+        commandStream = if (commandRecognizer != null) createCommandStream() else null
+        if (commandRecognizer == null) {
+            voskRecognizer?.let {
+                it.setGrammar(FREE_SPEECH_GRAMMAR)
+                it.reset()
+            }
+        }
         onState("Жду повтор команды владельца.")
         speakWithMicPaused(audioRecord, prompt)
     }
