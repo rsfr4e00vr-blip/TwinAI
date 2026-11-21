@@ -59,6 +59,7 @@ class LocalRussianVoiceRuntime(
                 installer.ensureAll(onProgress = onState)
                 wakeInstaller.ensure(onProgress = onState)
             }
+            if (!running.get()) return
             val speaker = installer.speakerFile
             require(speaker.isFile) { "Модель проверки голоса владельца не установлена" }
             extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
