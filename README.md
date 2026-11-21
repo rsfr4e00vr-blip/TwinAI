@@ -94,4 +94,11 @@ Open the **Hub** tab, start TwinAI, wait for the model installation status to fi
 
 The **Memory** tab manages notes, chat history, the permanent user profile, knowledge documents and learned skills. Each entry can be deleted individually or an entire section can be cleared. User-taught skills and imported text documents are retrieved into future answers; this is memory/skill retrieval, not fine-tuning model weights.
 
-Accessibility controls are user-enabled and include navigation, text/button interaction, scrolling, gestures, screen text reading, quick settings, power dialog, split-screen and media volume. Optional Shizuku integration adds approved shell-level brightness, timeout, animation-scale and force-stop controls. Android still blocks privileged operations such as bypassing app sandboxing or controlling the device while powered off.\n\n## TwinAI 0.8.0 — Model library\n\n- Выбор между Qwen2.5 0.5B и Qwen2.5-Coder 1.5B.\n- Безопасная staged-загрузка, проверка размера/сигнатуры GGUF и импорт локального файла.\n- PocketPal AI можно установить отдельно: [Google Play](https://play.google.com/store/apps/details?id=com.pocketpalai) или [официальные GitHub Releases](https://github.com/a-ghorbani/pocketpal-ai/releases). APK PocketPal и веса моделей не включаются в репозиторий.\n- Проверка CI и реального устройства остаётся обязательной перед объявлением релиза полностью проверенным.\n
+Accessibility controls are user-enabled and include navigation, text/button interaction, scrolling, gestures, screen text reading, quick settings, power dialog, split-screen and media volume. Optional Shizuku integration adds approved shell-level brightness, timeout, animation-scale and force-stop controls. Android still blocks privileged operations such as bypassing app sandboxing or controlling the device while powered off.
+
+## TwinAI 0.8.0 — Model library
+
+- Выбор между Qwen2.5 0.5B и Qwen2.5-Coder 1.5B.
+- Безопасная staged-загрузка, проверка размера/сигнатуры GGUF и импорт локального файла.
+- PocketPal AI можно установить отдельно: [Google Play](https://play.google.com/store/apps/details?id=com.pocketpalai) или [официальные GitHub Releases](https://github.com/a-ghorbani/pocketpal-ai/releases). APK PocketPal и веса моделей не включаются в репозиторий.
+- Проверка CI и реального устройства остаётся обязательной перед объявлением релиза полностью проверенным.
