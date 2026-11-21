@@ -153,6 +153,57 @@ fun HubTab() {
                 Text("Отключить Shizuku")
             }
         }
+
+        var shizukuBrightness by remember { mutableFloatStateOf(128f) }
+        var shizukuTimeout by remember { mutableFloatStateOf(60_000f) }
+        var shizukuAnimation by remember { mutableFloatStateOf(1f) }
+        var shizukuPackage by remember { mutableStateOf("") }
+        var shizukuResult by remember { mutableStateOf("") }
+        if (ShizukuDeviceController.isConnected()) {
+            OutlinedButton(onClick = {
+                runCatching {
+                    shizukuBrightness = ShizukuDeviceController.getScreenBrightness().coerceIn(0, 255).toFloat()
+                    shizukuResult = ShizukuDeviceController.getDeviceInfo()
+                }.onFailure { shizukuResult = it.message ?: "Не удалось прочитать параметры устройства" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Считать параметры устройства") }
+
+            Text("Яркость экрана: ${shizukuBrightness.toInt()}/255")
+            Slider(value = shizukuBrightness, onValueChange = { shizukuBrightness = it }, valueRange = 0f..255f)
+            OutlinedButton(onClick = {
+                runCatching { shizukuResult = ShizukuDeviceController.setScreenBrightness(shizukuBrightness.toInt()) }
+                    .onFailure { shizukuResult = it.message ?: "Не удалось изменить яркость" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Применить яркость") }
+
+            Text("Автовыключение экрана: ${(shizukuTimeout / 1000).toInt()} сек.")
+            Slider(value = shizukuTimeout, onValueChange = { shizukuTimeout = it }, valueRange = 15_000f..1_800_000f)
+            OutlinedButton(onClick = {
+                runCatching { shizukuResult = ShizukuDeviceController.setScreenTimeout(shizukuTimeout.toInt()) }
+                    .onFailure { shizukuResult = it.message ?: "Не удалось изменить таймаут" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Применить таймаут экрана") }
+
+            Text("Скорость системной анимации: ${"%.2f".format(java.util.Locale.US, shizukuAnimation)}")
+            Slider(value = shizukuAnimation, onValueChange = { shizukuAnimation = it }, valueRange = 0f..2f, steps = 19)
+            OutlinedButton(onClick = {
+                runCatching { shizukuResult = ShizukuDeviceController.setAnimationScale(shizukuAnimation) }
+                    .onFailure { shizukuResult = it.message ?: "Не удалось изменить анимацию" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Применить скорость анимации") }
+
+            OutlinedTextField(
+                value = shizukuPackage,
+                onValueChange = { shizukuPackage = it.trim() },
+                label = { Text("Пакет приложения для остановки") },
+                placeholder = { Text("com.example.app") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(onClick = {
+                runCatching { shizukuResult = ShizukuDeviceController.forceStopApp(shizukuPackage) }
+                    .onFailure { shizukuResult = it.message ?: "Не удалось остановить приложение" }
+            }, enabled = shizukuPackage.matches(Regex("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")), modifier = Modifier.fillMaxWidth()) {
+                Text("Остановить указанное приложение")
+            }
+            if (shizukuResult.isNotBlank()) Text(shizukuResult, style = MaterialTheme.typography.bodySmall)
+        }
         Text(
             "Нужен отдельный Shizuku: запусти его через Wireless debugging на Android 11+ или через root. ADB-права всё равно ограничены Android.",
             style = MaterialTheme.typography.bodySmall,
