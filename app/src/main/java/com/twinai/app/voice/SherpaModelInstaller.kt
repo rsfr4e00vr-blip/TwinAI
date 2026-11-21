@@ -25,6 +25,7 @@ class SherpaModelInstaller(context: Context) {
         ensureArchive(PIPER_URL, PIPER_ARCHIVE, piperDir, "ru_RU-irina-medium.onnx", 1_000_000L, PIPER_MD5, onProgress)
         ensureArchive(ESPEAK_URL, ESPEAK_ARCHIVE, File(piperDir, "espeak-ng-data"), "phontab", 1L, null, onProgress)
         runCatching {
+            if (!isCommandAsrReady()) asrDir.deleteRecursively()
             ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", 130_000_000L, null, onProgress)
             require(File(asrDir, "tokens.txt").isFile) { "В архиве T-one отсутствует tokens.txt" }
         }.onFailure {
