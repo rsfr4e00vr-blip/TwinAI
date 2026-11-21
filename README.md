@@ -1,17 +1,16 @@
 # TwinAI — Local-first Android AI Agent
 
-**Current development: 0.11.1 standalone update (Android device validation still required)**
+**Current development: 0.12.0 standalone update (Android device validation still required)**
 
-**Stage 7 · version 0.11.1 (standalone update)**
+**Stage 7 · version 0.12.0 (standalone update)**
 
-Один телефон (Склад / Master) хранит и запускает интеллект, память, проекты и инструменты.  
-Второй телефон (Мастер / Client) подключается и управляет тем же интеллектом.
+Один установленный APK TwinAI поддерживает обе роли: телефон-Склад (Master) хранит и запускает интеллект, память, проекты и инструменты; второй телефон с тем же TwinAI (Client) подключается к нему. Отдельные приложения-компаньоны, Shizuku, ADB или PocketPal не нужны. На обоих телефонах используется одно приложение; сетевое сопряжение выполняется через встроенный экран Devices.
 
 ## Что уже есть в исходниках
 
 | Модуль | Состояние |
 |--------|-----------|
-| Jetpack Compose UI + тёмная тема + аватар | Готово |
+| Jetpack Compose UI + тёмная тема + аватар + переключаемый полноэкранный режим | Реализовано в 0.12.0; CI и устройство требуют проверки |
 | Диагностика устройства (батарея, RAM, температура, история) | Готово |
 | Долговременная память + база знаний (txt/md/код) | Готово |
 | Агент с инструментами (файлы, zip, remember, web_fetch, backup…) | Готово |
@@ -107,3 +106,11 @@ Accessibility controls are enabled directly in Android settings and include navi
 
 - All AI inference uses models managed by TwinAI and runs inside the app; no PocketPal companion application is required.
 - Android permission prompts and system settings are handled for TwinAI directly. No Shizuku or ADB companion is required.
+
+
+## TwinAI 0.12.0 — usability update
+
+- Добавлен переключатель «На весь экран» / «Обычный вид» в главной панели. Полноэкранный режим скрывает системные статус- и навигационную панели; временно показать их можно системным свайпом от края. Режим включается только по желанию пользователя.
+- Подпись главного экрана исправлена: локальная модель работает внутри TwinAI; внешний `llama-server` остаётся резервным вариантом.
+- Один APK поддерживает роль Warehouse/Master и Client без установки сторонних приложений-компаньонов. Системные разрешения и включение Accessibility по-прежнему подтверждаются самим Android.
+- Это исходное изменение UI; сборка CI и проверка на реальном Android-устройстве обязательны перед выпуском.
