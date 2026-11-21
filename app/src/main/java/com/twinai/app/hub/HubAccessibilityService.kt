@@ -54,34 +54,36 @@ class HubAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun performAction(action: String, args: Map<String, String>): String? = when (action) {
-        "back" -> back()
-        "home" -> home()
-        "recents" -> recents()
-        "notifications" -> notifications()
-        "lock_screen" -> lockScreen()
-        "click_text" -> clickByText(args["text"] ?: return "Не указан текст для нажатия")
-        "long_click_text" -> longClickByText(args["text"] ?: return "Не указан текст для долгого нажатия")
-        "set_text" -> setFocusedText(args["text"] ?: return "Не указан текст для ввода")
-        "read_screen" -> readScreen()
-        "find_text" -> findText(args["text"] ?: return "Не указан текст для поиска")
-        "quick_settings" -> quickSettings()
-        "power_dialog" -> powerDialog()
-        "split_screen" -> splitScreen()
-        "volume_up" -> adjustVolume(AudioManager.ADJUST_RAISE)
-        "volume_down" -> adjustVolume(AudioManager.ADJUST_LOWER)
-        "volume_mute" -> adjustVolume(AudioManager.ADJUST_MUTE)
-        "scroll_down" -> scroll(true)
-        "scroll_up" -> scroll(false)
-        "tap" -> tap(args["x"]?.toFloatOrNull() ?: return "Нужна координата x",
-            args["y"]?.toFloatOrNull() ?: return "Нужна координата y")
-        "swipe" -> swipe(
-            args["x1"]?.toFloatOrNull() ?: return "Нужна координата x1",
-            args["y1"]?.toFloatOrNull() ?: return "Нужна координата y1",
-            args["x2"]?.toFloatOrNull() ?: return "Нужна координата x2",
-            args["y2"]?.toFloatOrNull() ?: return "Нужна координата y2",
-            args["duration_ms"]?.toLongOrNull() ?: 350L)
-        else -> null
+    fun performAction(action: String, args: Map<String, String>): String? {
+        return when (action) {
+            "back" -> back()
+            "home" -> home()
+            "recents" -> recents()
+            "notifications" -> notifications()
+            "lock_screen" -> lockScreen()
+            "click_text" -> clickByText(args["text"] ?: return "Не указан текст для нажатия")
+            "long_click_text" -> longClickByText(args["text"] ?: return "Не указан текст для долгого нажатия")
+            "set_text" -> setFocusedText(args["text"] ?: return "Не указан текст для ввода")
+            "read_screen" -> readScreen()
+            "find_text" -> findText(args["text"] ?: return "Не указан текст для поиска")
+            "quick_settings" -> quickSettings()
+            "power_dialog" -> powerDialog()
+            "split_screen" -> splitScreen()
+            "volume_up" -> adjustVolume(AudioManager.ADJUST_RAISE)
+            "volume_down" -> adjustVolume(AudioManager.ADJUST_LOWER)
+            "volume_mute" -> adjustVolume(AudioManager.ADJUST_MUTE)
+            "scroll_down" -> scroll(true)
+            "scroll_up" -> scroll(false)
+            "tap" -> tap(args["x"]?.toFloatOrNull() ?: return "Нужна координата x",
+                args["y"]?.toFloatOrNull() ?: return "Нужна координата y")
+            "swipe" -> swipe(
+                args["x1"]?.toFloatOrNull() ?: return "Нужна координата x1",
+                args["y1"]?.toFloatOrNull() ?: return "Нужна координата y1",
+                args["x2"]?.toFloatOrNull() ?: return "Нужна координата x2",
+                args["y2"]?.toFloatOrNull() ?: return "Нужна координата y2",
+                args["duration_ms"]?.toLongOrNull() ?: 350L)
+            else -> null
+        }
     }
 
     private fun global(action: Int, success: String) =
