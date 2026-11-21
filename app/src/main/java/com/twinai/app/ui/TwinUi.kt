@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.twinai.app.connect.client.MasterClient
 import com.twinai.app.connect.client.WarehouseDiscovery
@@ -308,8 +309,6 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
         modelPicker.launch(arrayOf("application/octet-stream", "application/x-gguf", "*/*"))
     }) { Text("Импортировать GGUF с телефона") }
-    if (status.isNotBlank()) Text(status, color = muted, style = MaterialTheme.typography.bodySmall)
-
     Divider(color = Color(0xFF40515F))
     Text("Выбор ИИ для Склада", color = accent, fontWeight = FontWeight.Bold)
     Text("TwinAI остаётся главным приложением. Выбери, где будет выполняться генерация ответов:", color = muted)
@@ -325,7 +324,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         Text("1. Установи PocketPal отдельно и загрузи в нём модель. 2. В PocketPal открой Settings → Local API server и включи Serve the loaded model. 3. Вернись сюда и проверь подключение.", color = muted, style = MaterialTheme.typography.bodySmall)
         Text("Адрес API PocketPal", color = Color.White, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(value = pocketUrl, onValueChange = { pocketUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("http://127.0.0.1:8080") }, singleLine = true)
-        OutlinedTextField(value = pocketKey, onValueChange = { pocketKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ (если задан в PocketPal)") }, singleLine = true)
+        OutlinedTextField(value = pocketKey, onValueChange = { pocketKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ (если задан в PocketPal)") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
         Button(modifier = Modifier.fillMaxWidth(), onClick = {
             core.pocketPalUrl = pocketUrl
             core.pocketPalApiKey = pocketKey
