@@ -2,7 +2,7 @@ package com.twinai.app.core.memory
 
 import java.io.File
 
-/** Local text knowledge base (txt/md/code files) stored on the Warehouse phone. Keyword search only; no PDF parsing yet. */
+/** Local text knowledge base stored on the Warehouse phone. Keyword search only. */
 class KnowledgeBase(private val dir: File) {
     data class Hit(val file: String, val snippet: String)
     private val exts = setOf("txt", "md", "kt", "java", "py", "js", "ts", "json", "html", "css", "csv", "xml", "yaml", "yml", "sh")
@@ -16,6 +16,20 @@ class KnowledgeBase(private val dir: File) {
     }
 
     fun files(): List<String> = dir.listFiles().orEmpty().filter { it.isFile }.map { it.name }.sorted()
+
+    @Synchronized fun delete(name: String): Boolean {
+        val safe = name.substringAfterLast('/').substringAfterLast('\\\\')
+        val target = File(dir, safe).canonicalFile
+        if (target.parentFile != dir.canonicalFile || !target.isFile) return false
+        return target.delete()
+    }
+
+    @Synchronized fun clear(): Int {
+        val files = dir.listFiles().orEmpty().filter { it.isFile }
+        var removed = 0
+        files.forEach { if (it.delete()) removed++ }
+        return removed
+    }
 
     fun search(query: String, limit: Int = 3): List<Hit> {
         val words = query.lowercase().split(Regex("[^\\p{L}\\p{Nd}]+")).filter { it.length >= 3 }.toSet()
