@@ -58,6 +58,8 @@ class LocalRussianVoiceRuntime(
         onState("Локальное голосовое управление остановлено")
     }
 
+    fun isRunning(): Boolean = running.get()
+
     fun requestOwnerEnrollment() {
         enrollmentRequested = true
         if (!running.get()) start()
@@ -142,7 +144,7 @@ class LocalRussianVoiceRuntime(
             onState(
                 if (identity.hasOwner()) {
                     if (commandRecognizer != null) "Vosk-детектор + T-one распознавание команд готовы. Скажи «Твин»."
-                    else "Vosk работает в резервном режиме распознавания. Скажи «Твин»."
+                    else "Детектор «Твин» готов, но T-one не установлена; команды пока недоступны."
                 } else "Локальные модели готовы. Сначала зарегистрируй свой голос."
             )
 
@@ -221,32 +223,20 @@ class LocalRussianVoiceRuntime(
             return
         }
         val recognizer = commandRecognizer
-        releaseCommandStream()
-        awaitingCommand = true
         if (recognizer == null) {
-            val fallback = voskRecognizer
-            if (fallback != null) {
-                fallback.setGrammar(FREE_SPEECH_GRAMMAR)
-                fallback.reset()
-                val replay = ShortArray(prefix.size) { i ->
-                    (prefix[i].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
-                }
-                val ended = replay.isNotEmpty() && fallback.acceptWaveForm(replay, replay.size)
-                if (ended) {
-                    val text = runCatching { JSONObject(fallback.result).optString("text") }.getOrDefault("")
-                    val captured = prefix
-                    fallback.reset()
-                    if (text.isNotBlank()) handleCommandText(text, captured, audioRecord)
-                }
-            }
-            onState("«Твин» распознано. Команду распознаёт резервная модель Vosk.")
+            armWakeWord()
+            onState("Детектор «Твин» работает, но T-one не установлена. Команды недоступны; подключи интернет и перезапусти TwinAI.")
+            onSpeak("Модель распознавания команд не установлена. Подключи интернет и перезапусти TwinAI.")
             return
         }
+        releaseCommandStream()
         val stream = createCommandStream() ?: run {
             armWakeWord()
+            onState("Не удалось создать поток распознавания T-one.")
             return
         }
         commandStream = stream
+        awaitingCommand = true
         if (prefix.isNotEmpty()) {
             stream.acceptWaveform(downsampleTo8k(prefix), ASR_SAMPLE_RATE)
             while (recognizer.isReady(stream)) recognizer.decode(stream)
@@ -261,21 +251,15 @@ class LocalRussianVoiceRuntime(
         utterance: ArrayList<Float>,
         audioRecord: AudioRecord
     ) {
-        val recognizer = commandRecognizer
-        if (recognizer == null) {
-            val wake = voskRecognizer ?: return
-            if (wake.acceptWaveForm(pcm, count)) {
-                val text = runCatching { JSONObject(wake.result).optString("text") }.getOrDefault("")
-                val captured = utterance.toFloatArray()
-                utterance.clear()
-                wake.reset()
-                if (text.isNotBlank() && rms(captured) >= 0.0035f) handleCommandText(text, captured, audioRecord)
-            }
+        val recognizer = commandRecognizer ?: run {
+            armWakeWord()
+            onState("Модель T-one недоступна. Команды не выполнены.")
             return
         }
-        val stream = commandStream ?: run {
-            commandStream = recognizer.createStream()
-            commandStream!!
+        val stream = commandStream ?: createCommandStream()?.also { commandStream = it } ?: run {
+            armWakeWord()
+            onState("Не удалось создать поток распознавания T-one.")
+            return
         }
         stream.acceptWaveform(downsamplePcmTo8k(pcm, count), ASR_SAMPLE_RATE)
         while (recognizer.isReady(stream)) recognizer.decode(stream)
@@ -316,13 +300,17 @@ class LocalRussianVoiceRuntime(
     }
 
     private fun continueListeningForCommand(audioRecord: AudioRecord, prompt: String) {
-        awaitingCommand = true
-        commandStream = if (commandRecognizer != null) createCommandStream() else null
         if (commandRecognizer == null) {
-            voskRecognizer?.let {
-                it.setGrammar(FREE_SPEECH_GRAMMAR)
-                it.reset()
-            }
+            armWakeWord()
+            onState("Модель T-one недоступна; голосовое распознавание команд остановлено.")
+            return
+        }
+        awaitingCommand = true
+        commandStream = createCommandStream()
+        if (commandStream == null) {
+            armWakeWord()
+            onState("Не удалось создать поток распознавания T-one.")
+            return
         }
         onState("Жду повтор команды владельца.")
         speakWithMicPaused(audioRecord, prompt)
