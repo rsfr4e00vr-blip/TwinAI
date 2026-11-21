@@ -1,5 +1,19 @@
 # TwinAI implementation status (0.8.0 development)
 
+## 0.11.0 stability update
+- Voice enrollment permission flow now resumes enrollment after Android grants microphone access.
+- Sherpa T-one remains the preferred command recognizer. If it is absent or fails to initialize, an unrestricted Vosk recognizer now handles spoken commands offline; this fallback is not guaranteed to match T-one accuracy.
+- Voice launch intents accept Russian forms «открой», «запусти» and «включи», plus common aliases for YouTube, Telegram, Chrome, WhatsApp, Instagram and TikTok.
+- Warehouse Client clears a bearer token after HTTP 401 and explains that the device must be paired again. Status checks are disabled until a token exists; streamed chat always disconnects its HTTP connection.
+- Model download state is polled and reflected after Android DownloadManager finishes. A downloaded GGUF file is distinguished from a model loaded into memory.
+- VersionCode 14 / versionName 0.11.0-stability.
+
+## Validation status
+- GitHub Actions Android build must pass for this branch before merging.
+- Physical Android checks are still required for microphone permission/enrollment, speaker verification thresholds, Vosk fallback accuracy, T-one recognition, Piper/system TTS, background service survival, actual app launching, model download/load, and pairing/chat between two phones.
+- A successful APK build does not prove voice recognition, speaker matching, Wi-Fi discovery or network pairing work on the user's device.
+- Twin Connect still uses plain HTTP on the local network. Use trusted Wi-Fi only; TLS is not implemented.
+
 This status distinguishes source implementation from a verified Android runtime.
 
 | Area | Status |
