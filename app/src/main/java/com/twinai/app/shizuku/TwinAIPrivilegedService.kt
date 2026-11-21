@@ -11,7 +11,7 @@ class TwinAIPrivilegedService : ITwinAIPrivilegedService.Stub() {
         "Model: ${readProp("ro.product.model")}",
         "Android: ${readProp("ro.build.version.release")}",
         "SDK: ${readProp("ro.build.version.sdk")}"
-    ).joinToString("\\n")
+    ).joinToString(10.toChar().toString())
 
     private fun readProp(key: String): String = runCommand("getprop $key")
 
