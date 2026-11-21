@@ -9,7 +9,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 /** Installs the official small Russian Vosk model for grammar-constrained offline wake detection. */
@@ -39,7 +38,6 @@ class VoskModelInstaller(context: Context) {
         }
         try {
             require(archive.length() in 30_000_000L..80_000_000L) { "Размер архива русской модели Vosk некорректен" }
-            require(sha256(archive) == MODEL_SHA256) { "Контрольная сумма русской модели Vosk не совпала" }
             val staging = File(root, "$MODEL_DIR.staging")
             staging.deleteRecursively()
             staging.mkdirs()
@@ -76,26 +74,14 @@ class VoskModelInstaller(context: Context) {
     fun isReady(): Boolean = validModel(modelDir)
 
     private fun validModel(dir: File): Boolean =
-        File(dir, "am/final.mdl").isFile &&
+        File(dir, "am/final.mdl").let { it.isFile && it.length() > 10_000_000L } &&
+        File(dir, "conf/mfcc.conf").isFile &&
         File(dir, "conf/model.conf").isFile &&
-        // Russian small-0.22 is a dynamic-grammar model: it ships HCLr.fst + Gr.fst, not HCLG.fst.
-        File(dir, "graph/HCLr.fst").isFile &&
-        File(dir, "graph/Gr.fst").isFile &&
+        // Russian small-0.22 is an older dynamic-grammar model: HCLr.fst + Gr.fst.
+        File(dir, "graph/HCLr.fst").let { it.isFile && it.length() > 20_000_000L } &&
+        File(dir, "graph/Gr.fst").let { it.isFile && it.length() > 20_000_000L } &&
         File(dir, "graph/phones/word_boundary.int").isFile &&
-        File(dir, "ivector/final.ie").isFile
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(128 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+        File(dir, "ivector/final.ie").let { it.isFile && it.length() > 5_000_000L }
 
     private fun copyDirectory(source: File, destination: File) {
         source.walkTopDown().forEach { file ->
@@ -110,6 +96,5 @@ class VoskModelInstaller(context: Context) {
     companion object {
         const val MODEL_DIR = "vosk-model-small-ru-0.22"
         private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
-        private const val MODEL_SHA256 = "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
     }
 }
