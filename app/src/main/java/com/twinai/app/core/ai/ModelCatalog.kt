@@ -18,7 +18,7 @@ object ModelCatalog {
         ModelProfile("qwen2.5-coder-1.5b", "Qwen2.5-Coder 1.5B Instruct · Q4_K_M", 6,
             "Более сильная модель для программирования. На телефонах с малым объёмом RAM может не загрузиться.",
             "Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
-            "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf",
+            "https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
             960_000_000L, 986_000_000L, "Apache-2.0", "https://huggingface.co/bartowski/Qwen2.5-Coder-1.5B-Instruct-GGUF")
     )
     fun find(id: String): ModelProfile? = candidates.firstOrNull { it.id == id }
