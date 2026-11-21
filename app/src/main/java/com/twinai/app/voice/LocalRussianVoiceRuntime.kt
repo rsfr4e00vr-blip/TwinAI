@@ -202,17 +202,17 @@ class LocalRussianVoiceRuntime(
             val captured = utterance.toFloatArray()
             utterance.clear()
             wake.reset()
-            if (WAKE_REGEX.containsMatchIn(normalize(text))) beginCommandRecognition(captured)
+            if (WAKE_REGEX.containsMatchIn(normalize(text))) beginCommandRecognition(captured, audioRecord)
         } else {
             val partial = runCatching { JSONObject(wake.partialResult).optString("partial") }.getOrDefault("")
             if (WAKE_REGEX.containsMatchIn(normalize(partial))) {
                 // Switch immediately and replay the buffered prefix to T-one so a single phrase works.
-                beginCommandRecognition(utterance.toFloatArray())
+                beginCommandRecognition(utterance.toFloatArray(), audioRecord)
             }
         }
     }
 
-    private fun beginCommandRecognition(prefix: FloatArray) {
+    private fun beginCommandRecognition(prefix: FloatArray, audioRecord: AudioRecord) {
         if (!identity.hasOwner()) {
             onState("Сначала зарегистрируй голос владельца кнопкой «Записать мой голос».")
             armWakeWord()
@@ -222,9 +222,20 @@ class LocalRussianVoiceRuntime(
         releaseCommandStream()
         awaitingCommand = true
         if (recognizer == null) {
-            voskRecognizer?.let {
-                it.setGrammar(FREE_SPEECH_GRAMMAR)
-                it.reset()
+            val fallback = voskRecognizer
+            if (fallback != null) {
+                fallback.setGrammar(FREE_SPEECH_GRAMMAR)
+                fallback.reset()
+                val replay = ShortArray(prefix.size) { i ->
+                    (prefix[i].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+                }
+                val ended = replay.isNotEmpty() && fallback.acceptWaveForm(replay, replay.size)
+                if (ended) {
+                    val text = runCatching { JSONObject(fallback.result).optString("text") }.getOrDefault("")
+                    val captured = prefix
+                    fallback.reset()
+                    if (text.isNotBlank()) handleCommandText(text, captured, audioRecord)
+                }
             }
             onState("«Твин» распознано. Команду распознаёт резервная модель Vosk.")
             return
