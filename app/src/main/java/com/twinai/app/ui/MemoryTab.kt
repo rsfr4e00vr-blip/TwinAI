@@ -25,7 +25,7 @@ private fun importedDisplayName(context: Context, uri: Uri): String =
         if (cursor.moveToFirst()) cursor.getString(0) else null
     } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported.txt"
 
-private fun readImportedText(context: Context, uri: Uri, limit: Int = 250_000): String {
+private fun readImportedText(context: Context, uri: Uri, limit: Int = 150_000): String {
     val input = context.contentResolver.openInputStream(uri) ?: error("Не удалось открыть документ")
     return input.bufferedReader(Charsets.UTF_8).use { reader ->
         val output = StringBuilder()
@@ -35,7 +35,7 @@ private fun readImportedText(context: Context, uri: Uri, limit: Int = 250_000): 
             val count = reader.read(buffer)
             if (count < 0) break
             total += count
-            require(total <= limit) { "Документ слишком большой. Максимум 250 000 символов." }
+            require(total <= limit) { "Документ слишком большой. Максимум 150 000 символов." }
             output.append(buffer, 0, count)
         }
         output.toString()
