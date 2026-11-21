@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.twinai.app.MainActivity
 import com.twinai.app.core.TwinCore
+import com.twinai.app.shizuku.ShizukuDeviceController
 
 class HubVoiceService : Service() {
     private var controller: HubVoiceController? = null
@@ -71,6 +72,56 @@ class HubVoiceService : Service() {
 
     private fun directDeviceCommand(phrase: String): String? {
         val normalized = phrase.trim().lowercase()
+        val shizukuConnected = ShizukuDeviceController.isConnected()
+        fun requireShizuku(): String? =
+            if (shizukuConnected) null else "Сначала подключи Shizuku в разделе «Расширенное управление Android»."
+
+        if (normalized in setOf("информация об устройстве", "параметры устройства", "характеристики телефона")) {
+            requireShizuku()?.let { return it }
+            return runCatching { ShizukuDeviceController.getDeviceInfo() }
+                .getOrElse { "Не удалось прочитать устройство: ${it.message}" }
+        }
+        val brightnessMatch = Regex("""(?:яркость|установи яркость)\\s+(\\d{1,3})(%)?""").find(normalized)
+        if (brightnessMatch != null) {
+            requireShizuku()?.let { return it }
+            val amount = brightnessMatch.groupValues[1].toIntOrNull() ?: return "Назови яркость числом от 0 до 255 или процентом."
+            val value = if (brightnessMatch.groupValues[2] == "%") (amount * 255 / 100) else amount
+            if (value !in 0..255) return "Яркость должна быть от 0 до 255 или от 0 до 100 процентов."
+            return runCatching { ShizukuDeviceController.setScreenBrightness(value); "Яркость установлена: $value из 255." }
+                .getOrElse { "Не удалось изменить яркость: ${it.message}" }
+        }
+        val timeoutMatch = Regex("""(?:таймаут экрана|выключение экрана через)\\s+(\\d{1,4})""").find(normalized)
+        if (timeoutMatch != null) {
+            requireShizuku()?.let { return it }
+            val seconds = timeoutMatch.groupValues[1].toIntOrNull() ?: return "Назови время в секундах."
+            val milliseconds = seconds.toLong() * 1000L
+            if (milliseconds !in 15_000L..1_800_000L) return "Время должно быть от 15 до 1800 секунд."
+            return runCatching { ShizukuDeviceController.setScreenTimeout(milliseconds.toInt()); "Таймаут экрана установлен: $seconds секунд." }
+                .getOrElse { "Не удалось изменить таймаут: ${it.message}" }
+        }
+        val animationMatch = Regex("""(?:скорость анимации|анимация)\\s+(\\d+(?:[.,]\\d+)?)""").find(normalized)
+        if (animationMatch != null) {
+            requireShizuku()?.let { return it }
+            val scale = animationMatch.groupValues[1].replace(',', '.').toFloatOrNull()
+                ?: return "Назови скорость анимации от 0 до 2."
+            if (!scale.isFinite() || scale !in 0f..2f) return "Скорость анимации должна быть от 0 до 2."
+            return runCatching { ShizukuDeviceController.setAnimationScale(scale); "Скорость анимации установлена: $scale." }
+                .getOrElse { "Не удалось изменить анимацию: ${it.message}" }
+        }
+        if (normalized.startsWith("останови приложение ")) {
+            requireShizuku()?.let { return it }
+            val label = phrase.substringAfter("останови приложение ").trim()
+            val pm = packageManager
+            val target = pm.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL
+            ).firstOrNull { it.loadLabel(pm).toString().equals(label, ignoreCase = true) }
+                ?: pm.queryIntentActivities(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL
+                ).firstOrNull { it.loadLabel(pm).toString().contains(label, ignoreCase = true) }
+            val packageName = target?.activityInfo?.packageName ?: return "Не нашла приложение «$label»."
+            return runCatching { ShizukuDeviceController.forceStopApp(packageName); "Остановила приложение $label." }
+                .getOrElse { "Не удалось остановить приложение: ${it.message}" }
+        }
         val deviceVerbs = listOf(
             "назад", "домой", "на главный", "рабочий стол", "последние приложения", "недавние",
             "уведомлени", "быстрые настройки", "открой быстрые настройки", "меню питания", "открой меню питания",
