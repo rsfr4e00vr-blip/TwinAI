@@ -15,7 +15,7 @@
 4. Select «Записать мой голос · 3 образца» and speak for the full duration of all three sample windows.
 5. Say «Твин», then give a complete command. Very short phrases are rejected because they do not contain enough speech for speaker verification.
 
-The Vosk Russian archive is about 45 MB and the T-one command model about 138 MB. Vosk may use about 300 MB RAM while loaded; T-one adds further working memory. The Piper voice, eSpeak-NG data and ERes2Net speaker model add further storage. Model downloads require network access once. Recognition and synthesis are local after successful installation.
+The Vosk Russian archive is about 45 MB and the T-one command model about 138 MB. Vosk may use about 300 MB RAM while loaded; T-one adds further working memory. The Piper voice, eSpeak-NG data and ERes2Net speaker model add further storage. Model downloads require network access once. The Vosk publisher does not provide an official archive SHA-256; TwinAI checks the ZIP CRC while extracting and validates the required model files and their minimum sizes. Recognition and synthesis are local after successful installation.
 
 ## Important limits
 
