@@ -414,7 +414,7 @@ class LocalRussianVoiceRuntime(
         private const val CHUNK_SAMPLES = 1_600
         private const val MIN_VERIFY_SECONDS = 1.35f
         private const val OWNER_THRESHOLD = 0.62f
-        private const val WAKE_GRAMMAR = """["твин", "твинь", "[unk]"]"""
-        private val WAKE_REGEX = Regex("""\bтвин(?:и|ь)?\b""")
+        private const val WAKE_GRAMMAR = """["твин", "твинь", "twin", "[unk]"]"""
+        private val WAKE_REGEX = Regex("""\b(?:твин(?:и|ь)?|twin)\b""")
     }
 }
