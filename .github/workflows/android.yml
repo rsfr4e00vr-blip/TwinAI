@@ -2,6 +2,8 @@ name: Build TwinAI Android APK
 
 on:
   push:
+    branches: [main, "twinai-*"]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -26,8 +28,8 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android native build tools
-        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Install Android SDK and native build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
