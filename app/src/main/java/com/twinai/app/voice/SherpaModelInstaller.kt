@@ -24,7 +24,7 @@ class SherpaModelInstaller(context: Context) {
         root.mkdirs()
         ensureArchive(PIPER_URL, PIPER_ARCHIVE, piperDir, "ru_RU-irina-medium.onnx", 1_000_000L, PIPER_MD5, onProgress)
         ensureArchive(ESPEAK_URL, ESPEAK_ARCHIVE, File(piperDir, "espeak-ng-data"), "phontab", 1L, null, onProgress)
-        ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", 100_000_000L, null, onProgress)
+        ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", 130_000_000L, null, onProgress)
         if (!speakerFile.isFile || speakerFile.length() != SPEAKER_SIZE || sha256(speakerFile) != SPEAKER_SHA256) {
             onProgress("Загружаю модель распознавания владельца…")
             speakerFile.delete()
