@@ -48,7 +48,7 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Screen-off: microphone foreground service and partial CPU wake lock are implemented. Android 14/15 foreground-service policy, permissions, battery settings and OEM process management still apply.
 - Anti-spoof: no certified liveness or replay-attack detection. A convincing replay may still pass speaker similarity checks; do not use this as a security authenticator.
 - Learning: the assistant stores notes, profile facts, documents and user-taught procedures, then retrieves relevant content into the prompt. This is not model-weight fine-tuning or guaranteed learning of arbitrary new capabilities.
-- Android control: expanded AccessibilityService actions are available only after explicit user enablement. Privileged firmware/system control requires a separately built, signed system image or root-level integration and is not included.
+- Android control: AccessibilityService plus optional Shizuku UserService for allowlisted shell operations (brightness, timeout, animation scales, force-stop). Broader privileged firmware control still requires root/Sui or a signed system build.
 - Release gate: full Gradle build, APK install, model downloads, Russian recognition accuracy, speaker false-accept/false-reject calibration, audio playback, screen-off battery behaviour, and remote Warehouse/Client memory API tests on a physical Android device.
 
 
