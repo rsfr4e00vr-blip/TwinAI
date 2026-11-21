@@ -241,24 +241,9 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     var autopilot by remember { mutableStateOf(core.gate.autopilot) }
     var code by remember { mutableStateOf<String?>(MasterServer.current?.pairingCode) }
     var selectedId by remember { mutableStateOf(core.selectedModelId) }
-    var backend by remember { mutableStateOf(core.aiBackend) }
-    var pocketUrl by remember { mutableStateOf(core.pocketPalUrl) }
-    var pocketKey by remember { mutableStateOf(core.pocketPalApiKey) }
     var installed by remember { mutableStateOf(ModelDownloader.isDownloaded(context, selectedId)) }
     var downloadBusy by remember { mutableStateOf(false) }
-    var pocketPalInstalled by remember {
-        mutableStateOf(runCatching { context.packageManager.getLaunchIntentForPackage("com.pocketpalai") != null }.getOrDefault(false))
-    }
     var status by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            pocketPalInstalled = runCatching {
-                context.packageManager.getLaunchIntentForPackage("com.pocketpalai") != null
-            }.getOrDefault(false)
-            delay(2500)
-        }
-    }
 
     LaunchedEffect(selectedId) {
         while (true) {
@@ -358,40 +343,12 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         modelPicker.launch(arrayOf("application/octet-stream", "application/x-gguf", "*/*"))
     }) { Text("Импортировать GGUF с телефона") }
     Divider(color = Color(0xFF40515F))
-    Text("Выбор ИИ для Склада", color = accent, fontWeight = FontWeight.Bold)
-    Text("TwinAI остаётся главным приложением. Выбери, где будет выполняться генерация ответов:", color = muted)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = backend == "twinai", onClick = {
-            backend = "twinai"; core.aiBackend = "twinai"; status = "Выбран встроенный движок TwinAI."
-        }, label = { Text("TwinAI Local") })
-        FilterChip(selected = backend == "pocketpal", onClick = {
-            backend = "pocketpal"; core.aiBackend = "pocketpal"; status = "Выбран PocketPal. Проверь его Local API."
-        }, label = { Text("PocketPal AI") })
-    }
-    if (backend == "pocketpal") {
-        Text("1. Установи PocketPal отдельно и загрузи в нём модель. 2. В PocketPal открой Settings → Local API server и включи Serve the loaded model. 3. Вернись сюда и проверь подключение.", color = muted, style = MaterialTheme.typography.bodySmall)
-        Text("Адрес API PocketPal", color = Color.White, fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(value = pocketUrl, onValueChange = { pocketUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("http://127.0.0.1:8080") }, singleLine = true)
-        OutlinedTextField(value = pocketKey, onValueChange = { pocketKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ (если задан в PocketPal)") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-        Button(modifier = Modifier.fillMaxWidth(), onClick = {
-            core.pocketPalUrl = pocketUrl
-            core.pocketPalApiKey = pocketKey
-            thread {
-                val ok = PocketPalModel(pocketUrl, pocketKey).isReady()
-                ui { status = if (ok) "PocketPal подключён: модель найдена через /v1/models." else "Нет связи. Проверь, что в PocketPal загружена модель и включён Local API server. Если задан ключ — введи тот же ключ." }
-            }
-        }) { Text("Сохранить и проверить PocketPal") }
-        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-            runCatching {
-                val launch = context.packageManager.getLaunchIntentForPackage("com.pocketpalai")
-                if (launch != null) context.startActivity(launch)
-                else context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.pocketpalai")))
-            }.onFailure { say("Не удалось открыть PocketPal: ${it.message}") }
-        }) { Text(if (pocketPalInstalled) "Открыть PocketPal ✓" else "Установить PocketPal") }
-        Text("Важно: Local API должен быть включён в самом PocketPal. В официальной сборке функция может требовать PocketPal Plus. TwinAI подключается к серверу только на этом телефоне через 127.0.0.1; не включай доступ по локальной сети без необходимости.", color = Color(0xFFE0B86B), style = MaterialTheme.typography.bodySmall)
-    } else {
-        Text("Встроенная модель TwinAI работает отдельно от PocketPal. Выбранная GGUF-модель запускается внутри приложения.", color = muted, style = MaterialTheme.typography.bodySmall)
-    }
+    Text("Встроенная нейросеть TwinAI", color = accent, fontWeight = FontWeight.Bold)
+    Text(
+        "Генерация выполняется встроенным движком TwinAI на этом телефоне. Устанавливать отдельное приложение для работы нейросети не требуется.",
+        color = muted,
+        style = MaterialTheme.typography.bodySmall
+    )
     if (status.isNotBlank()) Text(status, color = muted, style = MaterialTheme.typography.bodySmall)
 
     OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Адрес резервного llama-server") })
