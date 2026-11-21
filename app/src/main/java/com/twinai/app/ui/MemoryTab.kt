@@ -3,6 +3,9 @@ package com.twinai.app.ui
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,13 +22,44 @@ import androidx.compose.ui.unit.dp
 import com.twinai.app.connect.client.MasterClient
 import com.twinai.app.core.TwinCore
 import kotlin.concurrent.thread
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 private fun importedDisplayName(context: Context, uri: Uri): String =
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
         if (cursor.moveToFirst()) cursor.getString(0) else null
     } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported.txt"
 
-private fun readImportedText(context: Context, uri: Uri, limit: Int = 150_000): String {
+private fun readImportedText(context: Context, uri: Uri, name: String, limit: Int = 150_000): String {
+    if (name.substringAfterLast('.', "").equals("pdf", true)) {
+        val input = context.contentResolver.openInputStream(uri) ?: error("Не удалось открыть PDF")
+        val bytes = input.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= 25_000_000) { "PDF слишком большой. Максимум 25 МБ." }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+        PDFBoxResourceLoader.init(context.applicationContext)
+        return PDDocument.load(ByteArrayInputStream(bytes)).use { document ->
+            require(document.numberOfPages in 1..300) { "PDF должен содержать от 1 до 300 страниц." }
+            val stripper = PDFTextStripper().apply {
+                startPage = 1
+                endPage = document.numberOfPages
+            }
+            val extracted = stripper.getText(document)
+            require(extracted.isNotBlank()) { "В PDF нет текстового слоя. Сканированные страницы требуют OCR, которого пока нет." }
+            require(extracted.length <= limit) { "Из PDF извлечено больше 150 000 символов. Раздели документ на части." }
+            extracted
+        }
+    }
+
     val input = context.contentResolver.openInputStream(uri) ?: error("Не удалось открыть документ")
     return input.bufferedReader(Charsets.UTF_8).use { reader ->
         val output = StringBuilder()
@@ -110,10 +144,10 @@ fun MemoryTab(context: Context) {
             thread {
                 val result = runCatching {
                     val rawName = importedDisplayName(context, uri)
-                    val supported = setOf("txt", "md", "kt", "java", "py", "js", "ts", "json", "html", "css", "csv", "xml", "yaml", "yml", "sh")
+                    val supported = setOf("txt", "md", "pdf", "kt", "java", "py", "js", "ts", "json", "html", "css", "csv", "xml", "yaml", "yml", "sh")
                     val extension = rawName.substringAfterLast('.', "").lowercase()
                     val name = if (extension in supported) rawName else "$rawName.txt"
-                    val text = readImportedText(context, uri)
+                    val text = readImportedText(context, uri, rawName)
                     require(text.isNotBlank()) { "В документе нет текста" }
                     if (remote) client.addKnowledge(name, text) else core.knowledge.save(name, text)
                 }
@@ -164,11 +198,11 @@ fun MemoryTab(context: Context) {
         }
         if (section == "Документы") {
             OutlinedButton(
-                onClick = { importLauncher.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript")) },
+                onClick = { importLauncher.launch(arrayOf("text/*", "application/json", "application/xml", "application/javascript", "application/pdf")) },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Импортировать текст / Markdown / код") }
-            Text("Документы сохраняются на Складе и используются как контекст для ответов. PDF и изображения пока не индексируются.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ) { Text("Импортировать текст / Markdown / PDF / код") }
+            Text("Текст, Markdown, код и PDF с текстовым слоем сохраняются на Складе и используются как контекст. Сканированные PDF и изображения пока требуют OCR.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (rows.isEmpty()) Text("В этом разделе пока нет записей.")
         LazyColumn(Modifier.heightIn(max = 430.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
