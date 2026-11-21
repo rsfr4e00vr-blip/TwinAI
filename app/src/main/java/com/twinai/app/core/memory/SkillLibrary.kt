@@ -29,6 +29,24 @@ class SkillLibrary(context: Context) {
         return (0 until a.length()).map { a.getJSONObject(it) }
     }
 
+    @Synchronized fun delete(id: String): Boolean {
+        val a = read()
+        val kept = JSONArray()
+        var removed = false
+        for (i in 0 until a.length()) {
+            val item = a.optJSONObject(i) ?: continue
+            if (item.optString("id") == id) removed = true else kept.put(item)
+        }
+        if (removed) write(kept)
+        return removed
+    }
+
+    @Synchronized fun clear(): Int {
+        val count = read().length()
+        write(JSONArray())
+        return count
+    }
+
     @Synchronized fun relevant(query: String, limit: Int = 5): List<JSONObject> {
         val terms = query.lowercase().split(Regex("[^\\p{L}\\p{Nd}]+")).filter { it.length >= 3 }.toSet()
         return list().map { skill ->
