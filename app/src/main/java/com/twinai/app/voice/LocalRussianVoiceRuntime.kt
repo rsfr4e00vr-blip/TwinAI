@@ -67,7 +67,7 @@ class LocalRussianVoiceRuntime(
             require(model.isFile && tokens.isFile) { "Русская офлайн-модель распознавания не установлена" }
             recognizer = OnlineRecognizer(
                 config = OnlineRecognizerConfig(
-                    featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+                    featConfig = FeatureConfig(sampleRate = ASR_SAMPLE_RATE, featureDim = 80),
                     modelConfig = OnlineModelConfig(
                         toneCtc = OnlineToneCtcModelConfig(model = model.absolutePath),
                         tokens = tokens.absolutePath,
@@ -135,7 +135,12 @@ class LocalRussianVoiceRuntime(
                 if (utterance.size > SAMPLE_RATE * 12) utterance.subList(0, utterance.size - SAMPLE_RATE * 8).clear()
                 val currentStream = stream ?: continue
                 val currentRecognizer = recognizer ?: continue
-                currentStream.acceptWaveform(samples, SAMPLE_RATE)
+                // T-one Russian streaming model is trained for 8 kHz; speaker embeddings use 16 kHz.
+                val asrSamples = FloatArray((count + 1) / 2) { index ->
+                    val i = index * 2
+                    if (i + 1 < count) (samples[i] + samples[i + 1]) * 0.5f else samples[i]
+                }
+                currentStream.acceptWaveform(asrSamples, ASR_SAMPLE_RATE)
                 while (currentRecognizer.isReady(currentStream)) currentRecognizer.decode(currentStream)
                 if (currentRecognizer.isEndpoint(currentStream)) {
                     val text = currentRecognizer.getResult(currentStream).text.trim()
@@ -272,6 +277,7 @@ class LocalRussianVoiceRuntime(
 
     companion object {
         private const val SAMPLE_RATE = 16_000
+        private const val ASR_SAMPLE_RATE = 8_000
         private const val CHUNK_SAMPLES = 1_600
         private const val MIN_VERIFY_SECONDS = 1.35f
         private const val OWNER_THRESHOLD = 0.62f
