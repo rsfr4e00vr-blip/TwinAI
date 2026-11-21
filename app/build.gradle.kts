@@ -11,8 +11,8 @@ android {
         applicationId = "com.twinai.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.7.0-offline-voice"
+        versionCode = 11
+        versionName = "0.8.0-model-library"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake { cppFlags += listOf("-std=c++17", "-O3") }
