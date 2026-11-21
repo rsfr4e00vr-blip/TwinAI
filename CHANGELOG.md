@@ -17,5 +17,6 @@
 - Added three-sample owner voice enrollment, encrypted embedding storage with Android Keystore and speaker similarity checks before command execution.
 - Added partial CPU wake lock while the microphone foreground service is active; Android/OEM background restrictions still apply.
 - Expanded AccessibilityService with explicit text input, screen text reading, long-press, gestures, quick settings, power dialog, split-screen and media volume controls.
+- Added optional Shizuku UserService with user-approved, allowlisted system settings and app force-stop operations.
 - Added editable memory/profile/history/knowledge/skill management and Warehouse API v2 endpoints.
 - Full Gradle build and real-device verification are still release gates; do not treat this development branch as device-certified.
