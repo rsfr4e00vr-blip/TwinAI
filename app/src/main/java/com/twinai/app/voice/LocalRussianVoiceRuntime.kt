@@ -132,8 +132,15 @@ class LocalRussianVoiceRuntime(
                         val replay = ShortArray(prefix.size) { i ->
                             (prefix[i].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
                         }
-                        if (replay.isNotEmpty()) current.acceptWaveForm(replay, replay.size)
+                        val replayEnded = replay.isNotEmpty() && current.acceptWaveForm(replay, replay.size)
                         onState("«Твин» распознано. Слушаю команду.")
+                        if (replayEnded) {
+                            val replayText = runCatching { JSONObject(current.result).optString("text") }.getOrDefault("")
+                            val captured = utterance.toFloatArray()
+                            utterance.clear()
+                            current.reset()
+                            if (replayText.isNotBlank()) handleUtterance(replayText, captured, activeRecorder)
+                        }
                     }
                 }
             }
