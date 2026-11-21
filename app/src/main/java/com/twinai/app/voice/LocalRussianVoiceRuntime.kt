@@ -121,7 +121,7 @@ class LocalRussianVoiceRuntime(
                     val captured = utterance.toFloatArray()
                     utterance.clear()
                     current.reset()
-                    if (text.isNotBlank()) handleUtterance(text, captured, activeRecorder)
+                    if (text.isNotBlank() && rms(captured) >= 0.0035f) handleUtterance(text, captured, activeRecorder)
                 }
             }
         } catch (error: Throwable) {
@@ -156,7 +156,7 @@ class LocalRussianVoiceRuntime(
         }
 
         val commandText = WAKE_REGEX.replace(normalized, " ").trim()
-        if (commandText.isBlank()) {
+        if (commandText.isBlank() || commandText == "unk" || commandText.contains(" unk ")) {
             onState("Не расслышала команду. Повтори её.")
             speakWithMicPaused(audioRecord, "Не расслышала. Повтори команду.")
             return
