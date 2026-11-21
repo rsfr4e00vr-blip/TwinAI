@@ -1,5 +1,5 @@
 ## 0.12.0 usability update
-- Added an in-app opt-in immersive fullscreen toggle in the main dashboard. It hides Android system bars and can be reversed from the app; transient bars remain available via system edge swipe.
+- Added an in-app opt-in immersive fullscreen toggle in the main dashboard. The preference is persisted, it hides Android system bars and can be reversed from the app; transient bars remain available via system edge swipe. The selected dashboard tab is restored after Activity recreation.
 - Updated app version to 0.12.0 / versionCode 16.
 - Warehouse and Client are roles in the same TwinAI APK; no separate companion app, Shizuku, ADB or PocketPal is required. Android still requires the user to grant runtime permissions and manually enable Accessibility where used.
 - Validation pending: GitHub Actions Android/NDK build and physical-device checks for fullscreen enter/exit, rotation, status/navigation bar restoration, local model download/load, voice permissions, Warehouse service, pairing and Client chat.
