@@ -120,6 +120,21 @@ class LocalRussianVoiceRuntime(
                     utterance.clear()
                     current.reset()
                     if (text.isNotBlank() && rms(captured) >= 0.0035f) handleUtterance(text, captured, activeRecorder)
+                } else if (!awaitingCommand) {
+                    // Switch to full speech as soon as the constrained recognizer hears the wake word.
+                    // Replay the buffered prefix so "Твин, открой..." can be spoken as one sentence.
+                    val partial = runCatching { JSONObject(current.partialResult).optString("partial") }.getOrDefault("")
+                    if (WAKE_REGEX.containsMatchIn(normalize(partial))) {
+                        awaitingCommand = true
+                        current.setGrammar(FREE_SPEECH_GRAMMAR)
+                        current.reset()
+                        val prefix = utterance.toFloatArray()
+                        val replay = ShortArray(prefix.size) { i ->
+                            (prefix[i].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+                        }
+                        if (replay.isNotEmpty()) current.acceptWaveForm(replay, replay.size)
+                        onState("«Твин» распознано. Слушаю команду.")
+                    }
                 }
             }
         } catch (error: Throwable) {
@@ -154,7 +169,12 @@ class LocalRussianVoiceRuntime(
         }
 
         val commandText = WAKE_REGEX.replace(normalized, " ").trim()
-        if (commandText.isBlank() || commandText == "unk" || commandText.contains(" unk ")) {
+        if (commandText.isBlank()) {
+            onState("Слово «Твин» распознано. Жду команду.")
+            speakWithMicPaused(audioRecord, "Да, слушаю. Скажи команду.")
+            return
+        }
+        if (commandText == "unk" || commandText.contains(" unk ")) {
             onState("Не расслышала команду. Повтори её.")
             speakWithMicPaused(audioRecord, "Не расслышала. Повтори команду.")
             return
