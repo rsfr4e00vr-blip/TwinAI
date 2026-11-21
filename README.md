@@ -1,8 +1,8 @@
 # TwinAI — Local-first Android AI Agent
 
-**Current development: 0.11.0 stability update (Android device validation still required)**
+**Current development: 0.11.1 standalone update (Android device validation still required)**
 
-**Stage 7 · version 0.11.0 (stability update)**
+**Stage 7 · version 0.11.1 (standalone update)**
 
 Один телефон (Склад / Master) хранит и запускает интеллект, память, проекты и инструменты.  
 Второй телефон (Мастер / Client) подключается и управляет тем же интеллектом.
@@ -96,18 +96,23 @@ Open the **Hub** tab, start TwinAI, wait for the model installation status to fi
 
 The **Memory** tab manages notes, chat history, the permanent user profile, knowledge documents and learned skills. Each entry can be deleted individually or an entire section can be cleared. User-taught skills and imported text documents are retrieved into future answers; this is memory/skill retrieval, not fine-tuning model weights.
 
-Accessibility controls are user-enabled and include navigation, text/button interaction, scrolling, gestures, screen text reading, quick settings, power dialog, split-screen and media volume. Built-in Android controls change brightness and screen timeout without Shizuku after the user grants Modify system settings access. Shizuku remains optional only for extra shell-level actions such as animation-scale changes and force-stop. Android still blocks privileged operations such as bypassing app sandboxing or controlling the device while powered off.
+Accessibility controls are enabled directly in Android settings and include navigation, text/button interaction, scrolling, gestures, screen text reading, quick settings, power dialog, split-screen and media volume. Brightness and screen timeout use Android's built-in Settings API after the user grants TwinAI the Modify system settings access. TwinAI does not require Shizuku or another companion app. Android still blocks privileged operations such as force-stopping arbitrary apps, changing protected global settings, bypassing app sandboxing or controlling the device while powered off.
 
 ## TwinAI 0.8.0 — Model library
 
 - Выбор между Qwen2.5 0.5B и Qwen2.5-Coder 1.5B.
 - Безопасная staged-загрузка, проверка размера/сигнатуры GGUF и импорт локального файла.
-- PocketPal AI можно установить отдельно: [Google Play](https://play.google.com/store/apps/details?id=com.pocketpalai) или [официальные GitHub Releases](https://github.com/a-ghorbani/pocketpal-ai/releases). APK PocketPal и веса моделей не включаются в репозиторий.
 - Проверка CI и реального устройства остаётся обязательной перед объявлением релиза полностью проверенным.
 \n\n## 0.9.0 development — PocketPal as an optional second engine\n\nThe Warehouse can select either the embedded TwinAI Local GGUF engine or a separately installed PocketPal AI app through PocketPal's loopback OpenAI-compatible Local API. PocketPal must have a model loaded and its Local API server enabled (may require PocketPal Plus in store builds). See [PocketPal companion setup](docs/POCKETPAL_COMPANION.md).\n
 
+## TwinAI 0.11.1 — Standalone Android app
+
+- Removed Shizuku API/provider, privileged service, AIDL bridge and all Shizuku setup UI.
+- Removed the PocketPal companion backend, its app-detection/install UI and its package visibility query. AI inference remains in the embedded TwinAI engine.
+- Native Android permissions are requested for TwinAI directly. Accessibility and Modify system settings must be enabled in Android's system settings by the user.
+- Android's public APIs cannot grant privileged shell-only operations such as force-stopping arbitrary apps or changing protected global animation scales. These are reported as platform restrictions rather than delegated to a second app.
+
 ## TwinAI 0.10.0 — Built-in Android controls
 
-- Brightness and screen timeout can be read/changed inside Hub using Android's public Settings API; no separate Shizuku app is needed for these actions.
-- Android still asks the user to grant the special Modify system settings access.
-- Shizuku remains optional for advanced ADB-shell operations such as animation scale and force-stop.
+- All AI inference uses models managed by TwinAI and runs inside the app; no PocketPal companion application is required.
+- Android permission prompts and system settings are handled for TwinAI directly. No Shizuku or ADB companion is required.
