@@ -76,9 +76,10 @@ class LocalRussianVoiceRuntime(
                         provider = "cpu"
                     ),
                     endpointConfig = EndpointConfig(
-                        rule1 = EndpointRule(false, 0.75f, 0.0f),
-                        rule2 = EndpointRule(true, 0.45f, 0.0f),
-                        rule3 = EndpointRule(false, 0.0f, 18.0f)
+                        // Official T-one endpoint defaults: avoid splitting a spoken command on short pauses.
+                        rule1 = EndpointRule(false, 2.4f, 0.0f),
+                        rule2 = EndpointRule(true, 1.2f, 0.0f),
+                        rule3 = EndpointRule(false, 0.0f, 20.0f)
                     ),
                     enableEndpoint = true,
                     decodingMethod = "greedy_search"
