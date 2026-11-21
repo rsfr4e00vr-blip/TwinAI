@@ -18,7 +18,7 @@ class KnowledgeBase(private val dir: File) {
     fun files(): List<String> = dir.listFiles().orEmpty().filter { it.isFile }.map { it.name }.sorted()
 
     @Synchronized fun delete(name: String): Boolean {
-        val safe = name.substringAfterLast('/').substringAfterLast('\\\\')
+        val safe = name.substringAfterLast('/').substringAfterLast(92.toChar())
         val target = File(dir, safe).canonicalFile
         if (target.parentFile != dir.canonicalFile || !target.isFile) return false
         return target.delete()
