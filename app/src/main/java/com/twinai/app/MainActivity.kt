@@ -56,7 +56,7 @@ private fun Dashboard(context: android.content.Context) {
                     Text("Personal Local AI Agent", color = Color(0xFF9EADBD))
                 }
                 }
-                Text("● STAGE 4", color = Color(0xFF67DCA3), modifier = Modifier.padding(top = 10.dp))
+                Text("● STAGE 6", color = Color(0xFF67DCA3), modifier = Modifier.padding(top = 10.dp))
             }
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Overview", "Hub", "Battery", "Chat", "Memory", "Projects", "Devices").forEach { label ->
