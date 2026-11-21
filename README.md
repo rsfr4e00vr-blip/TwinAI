@@ -1,6 +1,6 @@
 # TwinAI — Local-first Android AI Agent
 
-**Stage 7 · version 0.8.0 (development update)**
+**Stage 7 · version 0.10.0 (development update)**
 
 Один телефон (Склад / Master) хранит и запускает интеллект, память, проекты и инструменты.  
 Второй телефон (Мастер / Client) подключается и управляет тем же интеллектом.
@@ -94,7 +94,7 @@ Open the **Hub** tab, start TwinAI, wait for the model installation status to fi
 
 The **Memory** tab manages notes, chat history, the permanent user profile, knowledge documents and learned skills. Each entry can be deleted individually or an entire section can be cleared. User-taught skills and imported text documents are retrieved into future answers; this is memory/skill retrieval, not fine-tuning model weights.
 
-Accessibility controls are user-enabled and include navigation, text/button interaction, scrolling, gestures, screen text reading, quick settings, power dialog, split-screen and media volume. Optional Shizuku integration adds approved shell-level brightness, timeout, animation-scale and force-stop controls. Android still blocks privileged operations such as bypassing app sandboxing or controlling the device while powered off.
+Accessibility controls are user-enabled and include navigation, text/button interaction, scrolling, gestures, screen text reading, quick settings, power dialog, split-screen and media volume. Built-in Android controls change brightness and screen timeout without Shizuku after the user grants Modify system settings access. Shizuku remains optional only for extra shell-level actions such as animation-scale changes and force-stop. Android still blocks privileged operations such as bypassing app sandboxing or controlling the device while powered off.
 
 ## TwinAI 0.8.0 — Model library
 
@@ -103,3 +103,9 @@ Accessibility controls are user-enabled and include navigation, text/button inte
 - PocketPal AI можно установить отдельно: [Google Play](https://play.google.com/store/apps/details?id=com.pocketpalai) или [официальные GitHub Releases](https://github.com/a-ghorbani/pocketpal-ai/releases). APK PocketPal и веса моделей не включаются в репозиторий.
 - Проверка CI и реального устройства остаётся обязательной перед объявлением релиза полностью проверенным.
 \n\n## 0.9.0 development — PocketPal as an optional second engine\n\nThe Warehouse can select either the embedded TwinAI Local GGUF engine or a separately installed PocketPal AI app through PocketPal's loopback OpenAI-compatible Local API. PocketPal must have a model loaded and its Local API server enabled (may require PocketPal Plus in store builds). See [PocketPal companion setup](docs/POCKETPAL_COMPANION.md).\n
+
+## TwinAI 0.10.0 — Built-in Android controls
+
+- Brightness and screen timeout can be read/changed inside Hub using Android's public Settings API; no separate Shizuku app is needed for these actions.
+- Android still asks the user to grant the special Modify system settings access.
+- Shizuku remains optional for advanced ADB-shell operations such as animation scale and force-stop.
