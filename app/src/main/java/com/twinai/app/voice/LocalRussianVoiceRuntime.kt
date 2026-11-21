@@ -241,7 +241,16 @@ class LocalRussianVoiceRuntime(
                 return
             }
             fallback.reset()
-            if (prefix.isNotEmpty()) fallback.acceptWaveForm(prefix.map { (it * 32768f).toInt().coerceIn(-32768, 32767).toShort() }.toShortArray(), prefix.size)
+            if (prefix.isNotEmpty()) {
+                val prefixPcm = prefix.map { (it * 32768f).toInt().coerceIn(-32768, 32767).toShort() }.toShortArray()
+                if (fallback.acceptWaveForm(prefixPcm, prefixPcm.size)) {
+                    val prefixText = runCatching { JSONObject(fallback.result).optString("text") }.getOrDefault("")
+                    if (prefixText.isNotBlank()) {
+                        handleCommandText(prefixText, prefix, audioRecord)
+                        return
+                    }
+                }
+            }
             onState("«Твин» распознано. Распознаю команду резервной моделью Vosk.")
             return
         }
