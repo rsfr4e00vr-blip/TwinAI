@@ -195,9 +195,18 @@ class LocalRussianVoiceRuntime(
         }
         awaitingCommand = false
         onState("Владелец подтверждён. Выполняю команду локально.")
-        val response = runCatching { onCommand(commandText) }
-            .getOrElse { "Не удалось выполнить команду: ${it.message ?: "ошибка"}" }
-        speakWithMicPaused(audioRecord, response)
+        executeCommandWithMicPaused(audioRecord, commandText)
+    }
+
+    private fun executeCommandWithMicPaused(audioRecord: AudioRecord, command: String) {
+        runCatching { audioRecord.stop() }
+        try {
+            val response = runCatching { onCommand(command) }
+                .getOrElse { "Не удалось выполнить команду: ${it.message ?: "ошибка"}" }
+            onSpeak(response)
+        } finally {
+            if (running.get()) runCatching { audioRecord.startRecording() }
+        }
     }
 
     private fun speakWithMicPaused(audioRecord: AudioRecord, text: String) {
