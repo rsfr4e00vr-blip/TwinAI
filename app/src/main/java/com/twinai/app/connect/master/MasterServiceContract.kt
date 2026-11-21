@@ -2,7 +2,7 @@ package com.twinai.app.connect.master
 
 /** Versioned API shared by Warehouse and remote controller devices. */
 object MasterServiceContract {
-    const val API_VERSION = 1
+    const val API_VERSION = 2
     const val PAIRING_ROUTE = "/v1/pairing/request"
     const val STATUS_ROUTE = "/v1/status"
     const val CHAT_ROUTE = "/v1/chat/stream"

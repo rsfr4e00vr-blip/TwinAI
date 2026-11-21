@@ -161,11 +161,19 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
                 core.chatArchive.recent(500).forEach { arr.put(it) }
                 respond(out, 200, JSONObject().put("messages", arr))
             }
+            method == "POST" && path == "${MasterServiceContract.HISTORY_ROUTE}/delete" ->
+                respond(out, 200, JSONObject().put("deleted", core.deleteConversationEntry(body.optString("id"))))
+            method == "POST" && path == "${MasterServiceContract.HISTORY_ROUTE}/clear" ->
+                respond(out, 200, JSONObject().put("deleted", core.clearConversationHistory()))
             method == "GET" && path == MasterServiceContract.SKILLS_ROUTE -> {
                 val arr = JSONArray()
                 core.skills.list().forEach { arr.put(it) }
                 respond(out, 200, JSONObject().put("skills", arr))
             }
+            method == "POST" && path == "${MasterServiceContract.SKILLS_ROUTE}/delete" ->
+                respond(out, 200, JSONObject().put("deleted", core.skills.delete(body.optString("id"))))
+            method == "POST" && path == "${MasterServiceContract.SKILLS_ROUTE}/clear" ->
+                respond(out, 200, JSONObject().put("deleted", core.skills.clear()))
             method == "POST" && path == MasterServiceContract.SKILLS_ROUTE -> {
                 val name = body.optString("name")
                 val instructions = body.optString("instructions")
@@ -177,11 +185,46 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
                 respond(out, 200, JSONObject().put("files", arr))
             }
             method == "GET" && path == MasterServiceContract.MEMORY_ROUTE -> {
-                val arr = JSONArray(); core.memory.list(100).forEach { arr.put(it.text) }
+                val arr = JSONArray()
+                core.memory.list(500).forEach { n ->
+                    arr.put(JSONObject().put("id", n.id).put("text", n.text).put("tag", n.tag).put("createdAt", n.createdAt))
+                }
                 respond(out, 200, JSONObject().put("notes", arr))
             }
+            method == "POST" && path == "${MasterServiceContract.MEMORY_ROUTE}/delete" ->
+                respond(out, 200, JSONObject().put("deleted", core.memory.delete(body.optString("id"))))
+            method == "POST" && path == "${MasterServiceContract.MEMORY_ROUTE}/clear" ->
+                respond(out, 200, JSONObject().put("deleted", core.memory.clear()))
             method == "POST" && path == MasterServiceContract.MEMORY_ROUTE -> {
                 core.memory.add(body.optString("text"), "client"); respond(out, 200, JSONObject().put("ok", true))
+            }
+            method == "GET" && path == "/v1/knowledge" -> {
+                val arr = JSONArray(); core.knowledge.files().forEach { arr.put(it) }
+                respond(out, 200, JSONObject().put("files", arr))
+            }
+            method == "POST" && path == "/v1/knowledge/add" -> {
+                val name = core.knowledge.save(body.optString("name"), body.optString("text"))
+                respond(out, 200, JSONObject().put("ok", true).put("name", name))
+            }
+            method == "POST" && path == "/v1/knowledge/delete" ->
+                respond(out, 200, JSONObject().put("deleted", core.knowledge.delete(body.optString("name"))))
+            method == "POST" && path == "/v1/knowledge/clear" ->
+                respond(out, 200, JSONObject().put("deleted", core.knowledge.clear()))
+            method == "GET" && path == "/v1/profile" -> {
+                val (name, howToAddress) = core.profile.identity()
+                val facts = JSONArray()
+                core.profile.facts().forEachIndexed { index, fact ->
+                    facts.put(JSONObject().put("index", index).put("category", fact.first).put("text", fact.second))
+                }
+                respond(out, 200, JSONObject().put("name", name).put("howToAddress", howToAddress).put("facts", facts))
+            }
+            method == "POST" && path == "/v1/profile/delete_fact" ->
+                respond(out, 200, JSONObject().put("deleted", core.profile.removeFact(body.optInt("index"))))
+            method == "POST" && path == "/v1/profile/clear_facts" ->
+                respond(out, 200, JSONObject().put("deleted", core.profile.clearFacts()))
+            method == "POST" && path == "/v1/profile/clear_identity" -> {
+                core.profile.clearIdentity()
+                respond(out, 200, JSONObject().put("deleted", true))
             }
             else -> respond(out, 404, JSONObject().put("error", "not found"))
         }

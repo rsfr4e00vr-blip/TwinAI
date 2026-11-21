@@ -56,10 +56,10 @@ private fun Dashboard(context: android.content.Context) {
                     Text("Personal Local AI Agent", color = Color(0xFF9EADBD))
                 }
                 }
-                Text("● STAGE 4", color = Color(0xFF67DCA3), modifier = Modifier.padding(top = 10.dp))
+                Text("● STAGE 6", color = Color(0xFF67DCA3), modifier = Modifier.padding(top = 10.dp))
             }
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Overview", "Hub", "Battery", "Chat", "Projects", "Devices").forEach { label ->
+                listOf("Overview", "Hub", "Battery", "Chat", "Memory", "Projects", "Devices").forEach { label ->
                     FilterChip(selected = tab == label, onClick = { tab = label }, label = { Text(label) })
                 }
             }
@@ -70,6 +70,7 @@ private fun Dashboard(context: android.content.Context) {
                     historyStore.record(snapshot, force = true)
                 })
                 "Chat" -> com.twinai.app.ui.ChatTab(context)
+                "Memory" -> com.twinai.app.ui.MemoryTab(context)
                 "Projects" -> com.twinai.app.ui.ProjectsTab(context)
                 "Devices" -> com.twinai.app.ui.DevicesTab(context)
                 else -> {
@@ -82,7 +83,7 @@ private fun Dashboard(context: android.content.Context) {
                     OptimizerCard(snapshot)
                 }
             }
-            Text("Stage 4 · Agent + Memory + Twin Connect · модель через llama-server (см. Devices)", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
+            Text("Stage 6 · Agent + Memory + Twin Connect + Offline Voice · модель через llama-server (см. Devices)", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

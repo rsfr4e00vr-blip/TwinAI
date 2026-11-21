@@ -18,7 +18,6 @@ class LocalMemoryStore(context: Context) {
         val array = runCatching { JSONArray(file.readText()) }.getOrElse { JSONArray() }
         array.put(JSONObject().put("id", java.util.UUID.randomUUID().toString())
             .put("createdAt", System.currentTimeMillis()).put("tag", tag.take(64)).put("text", clean))
-        // Keep memory bounded; newer notes remain available.
         val bounded = JSONArray()
         val start = (array.length() - 500).coerceAtLeast(0)
         for (i in start until array.length()) bounded.put(array.getJSONObject(i))
@@ -36,7 +35,43 @@ class LocalMemoryStore(context: Context) {
         }
     }
 
-    /** Keyword relevance search (token overlap). Semantic/vector search is not implemented yet. */
+    @Synchronized fun delete(id: String): Boolean {
+        val array = runCatching { JSONArray(file.readText()) }.getOrElse { JSONArray() }
+        val kept = JSONArray()
+        var removed = false
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            if (item.optString("id") == id) removed = true else kept.put(item)
+        }
+        if (removed) atomicWrite(kept)
+        return removed
+    }
+
+    @Synchronized fun deleteByTag(tag: String): Int {
+        val array = runCatching { JSONArray(file.readText()) }.getOrElse { JSONArray() }
+        val kept = JSONArray()
+        var removed = 0
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            if (item.optString("tag") == tag) removed++ else kept.put(item)
+        }
+        if (removed > 0) atomicWrite(kept)
+        return removed
+    }
+
+    @Synchronized fun clear(): Int {
+        val count = runCatching { JSONArray(file.readText()).length() }.getOrDefault(0)
+        atomicWrite(JSONArray())
+        return count
+    }
+
+    private fun atomicWrite(array: JSONArray) {
+        val tmp = File(file.parentFile, "memory.tmp")
+        tmp.writeText(array.toString())
+        if (!tmp.renameTo(file)) { file.writeText(tmp.readText()); tmp.delete() }
+    }
+
+    /** Keyword relevance search; semantic/vector search is not implemented yet. */
     fun search(query: String, limit: Int = 5): List<MemoryNote> {
         val words = query.lowercase().split(Regex("[^\\p{L}\\p{Nd}]+")).filter { it.length >= 3 }.toSet()
         if (words.isEmpty()) return emptyList()

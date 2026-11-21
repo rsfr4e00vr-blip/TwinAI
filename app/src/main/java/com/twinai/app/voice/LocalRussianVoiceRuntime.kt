@@ -1,0 +1,449 @@
+package com.twinai.app.voice
+
+import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.PowerManager
+import com.k2fsa.sherpa.onnx.EndpointConfig
+import com.k2fsa.sherpa.onnx.EndpointRule
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineRecognizer
+import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OnlineStream
+import com.k2fsa.sherpa.onnx.OnlineToneCtcModelConfig
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.sqrt
+
+/**
+ * Vosk performs low-cost grammar-constrained wake spotting.
+ * Sherpa-ONNX T-one performs full Russian command transcription.
+ * ERes2Net checks the enrolled owner before any recognized command is executed.
+ */
+class LocalRussianVoiceRuntime(
+    context: Context,
+    private val onCommand: (String) -> String,
+    private val onSpeak: (String) -> Unit,
+    private val onState: (String) -> Unit,
+) {
+    private val app = context.applicationContext
+    private val installer = SherpaModelInstaller(app)
+    private val wakeInstaller = VoskModelInstaller(app)
+    private val identity = VoiceIdentityStore(app)
+    private val worker = Executors.newSingleThreadExecutor()
+    private val running = AtomicBoolean(false)
+    @Volatile private var enrollmentRequested = false
+    @Volatile private var recorder: AudioRecord? = null
+    private var extractor: com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor? = null
+    private var voskModel: Model? = null
+    private var voskRecognizer: Recognizer? = null
+    private var commandRecognizer: OnlineRecognizer? = null
+    private var commandStream: OnlineStream? = null
+    private var awaitingCommand = false
+
+    fun start() {
+        if (running.compareAndSet(false, true)) worker.execute { runLoop() }
+    }
+
+    fun stop() {
+        running.set(false)
+        runCatching { recorder?.stop() }
+        onState("Локальное голосовое управление остановлено")
+    }
+
+    fun isRunning(): Boolean = running.get()
+
+    fun requestOwnerEnrollment() {
+        enrollmentRequested = true
+        if (!running.get()) start()
+        onState("Подготовка записи голоса владельца…")
+    }
+
+    private fun runLoop() {
+        var activeRecorder: AudioRecord? = null
+        var wakeLock: PowerManager.WakeLock? = null
+        try {
+            onState("Устанавливаю локальные голосовые модели…")
+            runBlocking {
+                installer.ensureAll(onProgress = onState)
+                wakeInstaller.ensure(onProgress = onState)
+            }
+            if (!running.get()) return
+
+            val speaker = installer.speakerFile
+            require(speaker.isFile) { "Модель проверки голоса владельца не установлена" }
+            extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
+                config = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(
+                    model = speaker.absolutePath,
+                    numThreads = 2,
+                    debug = false,
+                    provider = "cpu"
+                )
+            )
+
+            commandRecognizer = if (installer.isCommandAsrReady()) {
+                runCatching {
+                    val asrModel = File(installer.asrDir, "model.onnx")
+                    val asrTokens = File(installer.asrDir, "tokens.txt")
+                    OnlineRecognizer(
+                        config = OnlineRecognizerConfig(
+                            featConfig = FeatureConfig(sampleRate = ASR_SAMPLE_RATE, featureDim = 80),
+                            modelConfig = OnlineModelConfig(
+                                toneCtc = OnlineToneCtcModelConfig(model = asrModel.absolutePath),
+                                tokens = asrTokens.absolutePath,
+                                numThreads = 2,
+                                debug = false,
+                                provider = "cpu"
+                            ),
+                            endpointConfig = EndpointConfig(
+                                rule1 = EndpointRule(false, 2.4f, 0.0f),
+                                rule2 = EndpointRule(true, 1.2f, 0.0f),
+                                rule3 = EndpointRule(false, 0.0f, 20.0f)
+                            ),
+                            enableEndpoint = true,
+                            decodingMethod = "greedy_search"
+                        )
+                    )
+                }.onFailure { onState("T-one не загрузилась; включаю резервное распознавание Vosk: ${it.message}") }
+                    .getOrNull()
+            } else {
+                onState("T-one не установлена; использую резервное распознавание Vosk")
+                null
+            }
+
+            val loadedVoskModel = Model(wakeInstaller.modelDir.absolutePath)
+            voskModel = loadedVoskModel
+            voskRecognizer = Recognizer(loadedVoskModel, SAMPLE_RATE.toFloat(), WAKE_GRAMMAR)
+
+            val minBuffer = AudioRecord.getMinBufferSize(
+                SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            require(minBuffer > 0) { "Микрофон не поддерживает PCM 16 kHz" }
+            activeRecorder = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minBuffer * 2, SAMPLE_RATE * 2)
+            )
+            require(activeRecorder.state == AudioRecord.STATE_INITIALIZED) { "Не удалось открыть микрофон" }
+            recorder = activeRecorder
+            activeRecorder.startRecording()
+            val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TwinAI:VoiceListener").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            onState(
+                if (identity.hasOwner()) {
+                    if (commandRecognizer != null) "Vosk-детектор + T-one распознавание команд готовы. Скажи «Твин»."
+                    else "Детектор «Твин» готов, но T-one не установлена; команды пока недоступны."
+                } else "Локальные модели готовы. Сначала зарегистрируй свой голос."
+            )
+
+            val pcm = ShortArray(CHUNK_SAMPLES)
+            val utterance = ArrayList<Float>(SAMPLE_RATE * 8)
+            while (running.get()) {
+                if (enrollmentRequested) {
+                    enrollmentRequested = false
+                    releaseCommandStream()
+                    performEnrollment(activeRecorder)
+                    utterance.clear()
+                    armWakeWord()
+                    onState("Голос владельца зарегистрирован. Скажи «Твин».")
+                    continue
+                }
+
+                val count = activeRecorder.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
+                if (count <= 0) {
+                    if (count == AudioRecord.ERROR_DEAD_OBJECT) error("Служба микрофона была остановлена Android")
+                    continue
+                }
+                for (i in 0 until count) utterance.add(pcm[i] / 32768.0f)
+                if (utterance.size > SAMPLE_RATE * 12) {
+                    utterance.subList(0, utterance.size - SAMPLE_RATE * 8).clear()
+                }
+
+                if (awaitingCommand) {
+                    feedCommandRecognizer(pcm, count, utterance, activeRecorder)
+                } else {
+                    feedWakeRecognizer(pcm, count, utterance, activeRecorder)
+                }
+            }
+        } catch (error: Throwable) {
+            if (running.get()) onState("Ошибка локального голоса: ${error.message ?: error.javaClass.simpleName}")
+        } finally {
+            running.set(false)
+            runCatching { activeRecorder?.stop() }
+            activeRecorder?.release()
+            runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+            wakeLock = null
+            recorder = null
+            releaseCommandStream()
+            runCatching { commandRecognizer?.release() }; commandRecognizer = null
+            runCatching { voskRecognizer?.close() }; voskRecognizer = null
+            runCatching { voskModel?.close() }; voskModel = null
+            extractor?.release(); extractor = null
+        }
+    }
+
+    private fun feedWakeRecognizer(
+        pcm: ShortArray,
+        count: Int,
+        utterance: ArrayList<Float>,
+        audioRecord: AudioRecord
+    ) {
+        val wake = voskRecognizer ?: return
+        if (wake.acceptWaveForm(pcm, count)) {
+            val text = runCatching { JSONObject(wake.result).optString("text") }.getOrDefault("")
+            val captured = utterance.toFloatArray()
+            utterance.clear()
+            wake.reset()
+            if (WAKE_REGEX.containsMatchIn(normalize(text))) beginCommandRecognition(captured, audioRecord)
+        } else {
+            val partial = runCatching { JSONObject(wake.partialResult).optString("partial") }.getOrDefault("")
+            if (WAKE_REGEX.containsMatchIn(normalize(partial))) {
+                // Switch immediately and replay the buffered prefix to T-one so a single phrase works.
+                beginCommandRecognition(utterance.toFloatArray(), audioRecord)
+            }
+        }
+    }
+
+    private fun beginCommandRecognition(prefix: FloatArray, audioRecord: AudioRecord) {
+        if (!identity.hasOwner()) {
+            onState("Сначала зарегистрируй голос владельца кнопкой «Записать мой голос».")
+            armWakeWord()
+            return
+        }
+        val recognizer = commandRecognizer
+        if (recognizer == null) {
+            armWakeWord()
+            onState("Детектор «Твин» работает, но T-one не установлена. Команды недоступны; подключи интернет и перезапусти TwinAI.")
+            speakWithMicPaused(audioRecord, "Модель распознавания команд не установлена. Подключи интернет и перезапусти TwinAI.")
+            return
+        }
+        releaseCommandStream()
+        val stream = createCommandStream() ?: run {
+            armWakeWord()
+            onState("Не удалось создать поток распознавания T-one.")
+            return
+        }
+        commandStream = stream
+        awaitingCommand = true
+        if (prefix.isNotEmpty()) {
+            stream.acceptWaveform(downsampleTo8k(prefix), ASR_SAMPLE_RATE)
+            while (recognizer.isReady(stream)) recognizer.decode(stream)
+        }
+        voskRecognizer?.reset()
+        onState("«Твин» распознано. Распознаю команду моделью T-one.")
+    }
+
+    private fun feedCommandRecognizer(
+        pcm: ShortArray,
+        count: Int,
+        utterance: ArrayList<Float>,
+        audioRecord: AudioRecord
+    ) {
+        val recognizer = commandRecognizer ?: run {
+            armWakeWord()
+            onState("Модель T-one недоступна. Команды не выполнены.")
+            return
+        }
+        val stream = commandStream ?: createCommandStream()?.also { commandStream = it } ?: run {
+            armWakeWord()
+            onState("Не удалось создать поток распознавания T-one.")
+            return
+        }
+        stream.acceptWaveform(downsamplePcmTo8k(pcm, count), ASR_SAMPLE_RATE)
+        while (recognizer.isReady(stream)) recognizer.decode(stream)
+        if (recognizer.isEndpoint(stream)) {
+            val text = runCatching { recognizer.getResult(stream).text }.getOrDefault("")
+            val captured = utterance.toFloatArray()
+            utterance.clear()
+            releaseCommandStream()
+            if (text.isNotBlank() && rms(captured) >= 0.0035f) {
+                handleCommandText(text, captured, audioRecord)
+            } else {
+                continueListeningForCommand(audioRecord, "Не расслышала. Повтори команду.")
+            }
+        }
+    }
+
+    private fun handleCommandText(text: String, samples: FloatArray, audioRecord: AudioRecord) {
+        val normalized = normalize(text)
+        val commandText = WAKE_REGEX.replace(normalized, " ").trim()
+        if (commandText.isBlank() || commandText == "unk" || commandText.contains(" unk ")) {
+            continueListeningForCommand(audioRecord, "Да, слушаю. Скажи команду.")
+            return
+        }
+        val embedding = runCatching { createEmbedding(samples) }.getOrNull()
+        if (embedding == null) {
+            continueListeningForCommand(audioRecord, "Скажи команду чуть длиннее, чтобы я могла проверить голос.")
+            return
+        }
+        val enrolled = identity.load()
+        if (enrolled == null || cosine(enrolled, embedding) < OWNER_THRESHOLD) {
+            armWakeWord()
+            onState("Голос не совпал с зарегистрированным владельцем. Команда не выполнена.")
+            return
+        }
+        armWakeWord()
+        onState("Владелец подтверждён. Выполняю команду.")
+        executeCommandWithMicPaused(audioRecord, commandText)
+    }
+
+    private fun continueListeningForCommand(audioRecord: AudioRecord, prompt: String) {
+        if (commandRecognizer == null) {
+            armWakeWord()
+            onState("Модель T-one недоступна; голосовое распознавание команд остановлено.")
+            return
+        }
+        awaitingCommand = true
+        commandStream = createCommandStream()
+        if (commandStream == null) {
+            armWakeWord()
+            onState("Не удалось создать поток распознавания T-one.")
+            return
+        }
+        onState("Жду повтор команды владельца.")
+        speakWithMicPaused(audioRecord, prompt)
+    }
+
+    private fun armWakeWord() {
+        awaitingCommand = false
+        releaseCommandStream()
+        voskRecognizer?.let { recognizer ->
+            recognizer.setGrammar(WAKE_GRAMMAR)
+            recognizer.reset()
+        }
+    }
+
+    private fun createCommandStream(): OnlineStream? {
+        val recognizer = commandRecognizer ?: return null
+        return recognizer.createStream().apply {
+            // T-one's streaming model expects 8 kHz and benefits from 300 ms left padding.
+            acceptWaveform(FloatArray(ASR_LEFT_PADDING), ASR_SAMPLE_RATE)
+        }
+    }
+
+    private fun releaseCommandStream() {
+        runCatching { commandStream?.release() }
+        commandStream = null
+    }
+
+    private fun executeCommandWithMicPaused(audioRecord: AudioRecord, command: String) {
+        runCatching { audioRecord.stop() }
+        try {
+            val response = runCatching { onCommand(command) }
+                .getOrElse { "Не удалось выполнить команду: ${it.message ?: "ошибка"}" }
+            onSpeak(response)
+        } finally {
+            if (running.get()) runCatching { audioRecord.startRecording() }
+        }
+    }
+
+    private fun speakWithMicPaused(audioRecord: AudioRecord, text: String) {
+        runCatching { audioRecord.stop() }
+        try { onSpeak(text) }
+        finally { if (running.get()) runCatching { audioRecord.startRecording() } }
+    }
+
+    private fun performEnrollment(audioRecord: AudioRecord) {
+        val model = extractor ?: error("Модель распознавания голоса владельца не готова")
+        val samples = ArrayList<FloatArray>(3)
+        repeat(3) { index ->
+            onState("Запись образца ${index + 1}/3. Говори непрерывно около 4 секунд.")
+            val capture = captureSeconds(audioRecord, 4)
+            require(rms(capture) > 0.008f) { "В записи ${index + 1} почти нет голоса. Повтори регистрацию." }
+            samples += embedding(model, capture)
+        }
+        val dimension = samples.first().size
+        require(samples.all { it.size == dimension }) { "Размер голосовых признаков не совпадает" }
+        val mean = FloatArray(dimension) { i -> samples.sumOf { it[i].toDouble() }.toFloat() / samples.size }
+        identity.save(normalizeEmbedding(mean))
+    }
+
+    private fun createEmbedding(samples: FloatArray): FloatArray? {
+        if (samples.size < SAMPLE_RATE * MIN_VERIFY_SECONDS || rms(samples) < 0.006f) return null
+        return embedding(extractor ?: return null, samples)
+    }
+
+    private fun embedding(engine: com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor, samples: FloatArray): FloatArray {
+        val input = engine.createStream()
+        return try {
+            input.acceptWaveform(samples, SAMPLE_RATE)
+            input.inputFinished()
+            require(engine.isReady(input)) { "Недостаточно чистой речи для голосовой проверки" }
+            normalizeEmbedding(engine.compute(input))
+        } finally { input.release() }
+    }
+
+    private fun captureSeconds(audioRecord: AudioRecord, seconds: Int): FloatArray {
+        val total = SAMPLE_RATE * seconds
+        val result = FloatArray(total)
+        val buffer = ShortArray(2048)
+        var offset = 0
+        while (offset < total && running.get()) {
+            val count = audioRecord.read(buffer, 0, minOf(buffer.size, total - offset), AudioRecord.READ_BLOCKING)
+            if (count > 0) {
+                for (i in 0 until count) result[offset + i] = buffer[i] / 32768.0f
+                offset += count
+            } else if (count == AudioRecord.ERROR_DEAD_OBJECT) error("Микрофон отключён во время регистрации")
+        }
+        require(offset == total) { "Регистрация голоса была прервана" }
+        return result
+    }
+
+    private fun downsamplePcmTo8k(pcm: ShortArray, count: Int): FloatArray =
+        FloatArray((count + 1) / 2) { index ->
+            val i = index * 2
+            if (i + 1 < count) (pcm[i] + pcm[i + 1]) / 65536.0f else pcm[i] / 32768.0f
+        }
+
+    private fun downsampleTo8k(samples: FloatArray): FloatArray =
+        FloatArray((samples.size + 1) / 2) { index ->
+            val i = index * 2
+            if (i + 1 < samples.size) (samples[i] + samples[i + 1]) * 0.5f else samples[i]
+        }
+
+    private fun normalize(text: String): String = text.lowercase()
+        .replace('ё', 'е')
+        .replace(Regex("[^а-яa-z0-9\\s]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    private fun rms(samples: FloatArray): Float {
+        if (samples.isEmpty()) return 0f
+        var sum = 0.0
+        samples.forEach { sum += it * it }
+        return sqrt(sum / samples.size).toFloat()
+    }
+
+    private fun normalizeEmbedding(values: FloatArray): FloatArray {
+        val norm = sqrt(values.sumOf { it.toDouble() * it }.toFloat()).coerceAtLeast(1e-9f)
+        return FloatArray(values.size) { values[it] / norm }
+    }
+
+    private fun cosine(a: FloatArray, b: FloatArray): Float {
+        if (a.size != b.size || a.isEmpty()) return -1f
+        return a.indices.sumOf { a[it].toDouble() * b[it] }.toFloat()
+    }
+
+    companion object {
+        private const val SAMPLE_RATE = 16_000
+        private const val ASR_SAMPLE_RATE = 8_000
+        private const val ASR_LEFT_PADDING = 2_400
+        private const val CHUNK_SAMPLES = 1_600
+        private const val MIN_VERIFY_SECONDS = 1.35f
+        private const val OWNER_THRESHOLD = 0.62f
+        private const val WAKE_GRAMMAR = """["твин", "твинь", "twin", "[unk]"]"""
+        private val WAKE_REGEX = Regex("""\b(?:твин(?:и|ь)?|twin)\b""")
+    }
+}

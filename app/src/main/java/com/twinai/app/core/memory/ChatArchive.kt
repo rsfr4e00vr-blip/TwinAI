@@ -31,6 +31,24 @@ class ChatArchive(context: Context) {
         return (start until a.length()).map { a.getJSONObject(it) }
     }
 
+    @Synchronized fun delete(id: String): Boolean {
+        val source = read()
+        val kept = JSONArray()
+        var removed = false
+        for (i in 0 until source.length()) {
+            val item = source.optJSONObject(i) ?: continue
+            if (item.optString("id") == id) removed = true else kept.put(item)
+        }
+        if (removed) atomicWrite(kept)
+        return removed
+    }
+
+    @Synchronized fun clear(): Int {
+        val count = read().length()
+        atomicWrite(JSONArray())
+        return count
+    }
+
     @Synchronized fun search(query: String, limit: Int = 10): List<JSONObject> {
         val terms = query.lowercase().split(Regex("[^\\p{L}\\p{Nd}]+")).filter { it.length >= 3 }.toSet()
         if (terms.isEmpty()) return emptyList()

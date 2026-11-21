@@ -27,3 +27,15 @@ The current API uses plain HTTP. Use only on a trusted local network, never port
 
 ## Data placement
 Permanent conversations, memory, skills, projects, knowledge and model weights belong on Warehouse. Controllers retain only connection settings/credentials and short-lived UI state. Device diagnostics are read from the device being queried and are not a general-purpose copy of the Warehouse database.
+
+
+## API version 2 — editable Warehouse data
+
+The paired Client can now list and manage the Warehouse's:
+- notes: GET /v1/memory, POST /v1/memory/delete, POST /v1/memory/clear
+- conversation entries: GET /v1/history, POST /v1/history/delete, POST /v1/history/clear
+- skills: GET /v1/skills, POST /v1/skills, POST /v1/skills/delete, POST /v1/skills/clear
+- knowledge documents: GET /v1/knowledge, POST /v1/knowledge/delete, POST /v1/knowledge/clear
+- user profile: GET /v1/profile, POST /v1/profile/delete_fact, POST /v1/profile/clear_facts, POST /v1/profile/clear_identity
+
+The Client only sends an item identifier or index. The Warehouse remains the source of truth and performs the mutation locally. API version is reported through GET /v1/status.

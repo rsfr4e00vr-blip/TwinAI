@@ -20,7 +20,7 @@
 | Подключение к внешнему `llama-server` | Резервный backend |
 | Потоковый чат, голос (системный STT/TTS), импорт документов | Готово |
 
-**Не включено:** GGUF-веса в Git-репозитории (скачиваются отдельно на Склад), TLS для сетевого API, wake-word/always-listening, Bluetooth discovery, векторный RAG, PDF/изображения, полноценное выполнение тестов кода в Android sandbox.
+**Ограничения:** GGUF-веса скачиваются отдельно на Склад; TLS для сетевого API и векторный RAG ещё не реализованы. Голосовой wake-word работает локально через русскую Vosk-модель и ограниченную грамматику; системные ограничения Android 14+ и OEM по микрофону/фоновой службе сохраняются.
 
 ## Встроенная локальная модель
 
@@ -80,7 +80,18 @@ TwinAI/
 
 ## Ограничения Android
 
-Wake-word в фоне не включён: Android ограничивает запуск микрофонного foreground service и доступ к микрофону из фона, особенно на Android 14+. Телефон должен быть включён; управление при полностью выключенном телефоне невозможно. При активном сервере Warehouse удерживает частичный CPU wake lock, чтобы принимать команды с выключенным экраном; это увеличивает расход батареи.
+Локальный детектор «Твин» работает через Vosk с русской грамматикой, затем распознавание переключается на полный словарь. Android ограничивает запуск микрофонного foreground service и доступ к микрофону из фона, особенно на Android 14+. Телефон должен быть включён; управление при полностью выключенном телефоне невозможно. При активном сервере Warehouse удерживает частичный CPU wake lock, чтобы принимать команды с выключенным экраном; это увеличивает расход батареи.
 
 ## PC Master (Windows / Linux / macOS)
 A Python 3.10+ command-line controller is included in `pc_master/`. It can pair with the Warehouse, chat, inspect history/projects, teach skills and submit tasks. It stores only the Warehouse endpoint and access token. See `pc_master/README.md`.
+
+
+## TwinAI 0.7.0 — Offline voice and editable learning
+
+The development branch adds the Sherpa-ONNX Android runtime, Russian Piper/VITS Irina speech output, local Vosk grammar-constrained wake detection plus Sherpa T-one streaming Russian command recognition, a «Твин» activation gate, three-sample speaker enrollment and encrypted owner-embedding storage using Android Keystore. Models are downloaded to private app storage on first launch; microphone audio is processed locally by this voice pipeline.
+
+Open the **Hub** tab, start TwinAI, wait for the model installation status to finish, then choose **Записать мой голос · 3 образца** and speak continuously during each four-second sample. Say «Твин, открой Telegram» in one phrase, or say «Твин» and wait for the prompt before giving the command. As soon as the wake word is heard, the buffered audio is passed to the T-one streaming Russian recognizer; the command is speaker-checked before execution.
+
+The **Memory** tab manages notes, chat history, the permanent user profile, knowledge documents and learned skills. Each entry can be deleted individually or an entire section can be cleared. User-taught skills and imported text documents are retrieved into future answers; this is memory/skill retrieval, not fine-tuning model weights.
+
+Accessibility controls are user-enabled and include navigation, text/button interaction, scrolling, gestures, screen text reading, quick settings, power dialog, split-screen and media volume. Optional Shizuku integration adds approved shell-level brightness, timeout, animation-scale and force-stop controls. Android still blocks privileged operations such as bypassing app sandboxing or controlling the device while powered off.
