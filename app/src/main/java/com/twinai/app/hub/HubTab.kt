@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.twinai.app.shizuku.ShizukuDeviceController
 
 @Composable
 fun HubTab() {
@@ -29,6 +30,13 @@ fun HubTab() {
     var active by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Голосовая помощница выключена") }
     var permissionRefresh by remember { mutableIntStateOf(0) }
+    var shizukuStatus by remember { mutableStateOf(ShizukuDeviceController.status) }
+    DisposableEffect(Unit) {
+        ShizukuDeviceController.setStateListener { shizukuStatus = it }
+        onDispose { ShizukuDeviceController.setStateListener(null) }
+    }
+    val shizukuAvailable = remember(permissionRefresh) { ShizukuDeviceController.isBinderAvailable() }
+    val shizukuPermission = remember(permissionRefresh) { ShizukuDeviceController.hasPermission() }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -110,6 +118,41 @@ fun HubTab() {
             modifier = Modifier.fillMaxWidth()
         ) { Text("Разрешить фоновую работу без оптимизации батареи") }
         if (allReady) Text("✓ Все запрошенные доступы предоставлены.", color = MaterialTheme.colorScheme.primary)
+
+        Divider()
+        Text("Расширенное управление Android", style = MaterialTheme.typography.titleMedium)
+        Text(shizukuStatus)
+        OutlinedButton(onClick = {
+            runCatching {
+                when {
+                    !shizukuAvailable -> context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/"))
+                    )
+                    !shizukuPermission -> ShizukuDeviceController.requestPermission()
+                    else -> ShizukuDeviceController.bind()
+                }
+            }.onFailure { shizukuStatus = it.message ?: "Не удалось подключить Shizuku" }
+            permissionRefresh++
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                when {
+                    !shizukuAvailable -> "Установить / запустить Shizuku"
+                    !shizukuPermission -> "Разрешить TwinAI через Shizuku"
+                    ShizukuDeviceController.isConnected() -> "Системное управление подключено"
+                    else -> "Подключить расширенное управление"
+                }
+            )
+        }
+        if (ShizukuDeviceController.isConnected()) {
+            OutlinedButton(onClick = { ShizukuDeviceController.unbind(); permissionRefresh++ }, modifier = Modifier.fillMaxWidth()) {
+                Text("Отключить Shizuku")
+            }
+        }
+        Text(
+            "Нужен отдельный Shizuku: запусти его через Wireless debugging на Android 11+ или через root. ADB-права всё равно ограничены Android.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         OutlinedButton(onClick = {
             val enroll = Intent(context, HubVoiceService::class.java).setAction(HubVoiceService.ACTION_ENROLL_OWNER)
