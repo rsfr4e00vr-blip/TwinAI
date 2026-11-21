@@ -50,3 +50,10 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Learning: the assistant stores notes, profile facts, documents and user-taught procedures, then retrieves relevant content into the prompt. This is not model-weight fine-tuning or guaranteed learning of arbitrary new capabilities.
 - Android control: expanded AccessibilityService actions are available only after explicit user enablement. Privileged firmware/system control requires a separately built, signed system image or root-level integration and is not included.
 - Release gate: full Gradle build, APK install, model downloads, Russian recognition accuracy, speaker false-accept/false-reject calibration, audio playback, screen-off battery behaviour, and remote Warehouse/Client memory API tests on a physical Android device.
+
+
+## Shizuku system-control layer
+- Added optional Shizuku API/provider and a bound UserService.
+- Requires the user to install/start Shizuku and explicitly grant TwinAI permission.
+- Exposes only validated, allowlisted settings and force-stop operations; arbitrary model-generated shell execution is intentionally blocked.
+- ADB shell rights are not root and vary by device/Android version.
