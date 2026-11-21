@@ -3,7 +3,7 @@
 ## Components
 
 - Speech output: Sherpa-ONNX OfflineTts with the Piper/VITS Russian voice ru_RU-irina-medium.onnx.
-- Speech input and wake phrase: Sherpa-ONNX streaming T-one Russian model. The microphone is captured as 16 kHz mono PCM and resampled to the T-one model's 8 kHz input before local recognition; the recognizer detects the normalized Russian token «твин».
+- Speech input and wake phrase: Vosk small Russian model. While idle, the recognizer uses a constrained grammar containing «твин» and «твинь» only. After activation it switches to the model's full language graph for command recognition, then returns to the wake grammar. Audio is processed locally as 16 kHz mono PCM.
 - Owner voice check: ERes2Net speaker embedding model. The user enrolls three four-second samples. A normalized profile vector is stored as AES-GCM ciphertext; the key is generated in Android Keystore and is not exported.
 - Background audio: microphone foreground service plus a partial CPU wake lock while listening.
 
@@ -15,11 +15,11 @@
 4. Select «Записать мой голос · 3 образца» and speak for the full duration of all three sample windows.
 5. Say «Твин», then give a complete command. Very short phrases are rejected because they do not contain enough speech for speaker verification.
 
-The Russian T-one model alone is about 138 MB; the Piper voice and speaker model add further storage. Model downloads require network access once. The Irina package and eSpeak-NG phonemizer data are installed separately. Recognition and synthesis are local after successful installation.
+The Vosk Russian archive is about 44 MB; its model may use about 300 MB RAM while loaded. The Piper voice, eSpeak-NG data and ERes2Net speaker model add further storage. Model downloads require network access once. Recognition and synthesis are local after successful installation.
 
 ## Important limits
 
-- The «Твин» detector is currently ASR-based local phrase detection, not a compact dedicated KWS neural network. It is heavier than a specialized wake-word model and may have false detections or misses.
+- The «Твин» detector is Vosk grammar-constrained keyword recognition, not a tiny standalone neural KWS network. The Russian small model is approximately 45 MB and may use around 300 MB RAM. Grammar-based spotting can still miss pronunciations or false-trigger; device testing is required.
 - The ERes2Net model is trained on VoxCeleb speech and may be less sharp across languages; the threshold (0.62) is a starting value, not a calibrated biometric threshold. It must be tested with the owner's voice and other speakers on the target phone.
 - No certified liveness or replay-attack defence is implemented. Do not use voice similarity as a banking-grade or security-grade authenticator.
 - The foreground service and partial wake lock improve screen-off continuity but increase battery consumption. Android versions and OEM power managers may still stop or restrict the service. It cannot run when the phone is powered off.
@@ -33,7 +33,8 @@ The Russian T-one model alone is about 138 MB; the Piper voice and speaker model
 - Sherpa-ONNX Android/JitPack setup (v1.13.5): https://k2-fsa.github.io/sherpa/onnx/java-api/android.html
 - Sherpa-ONNX pretrained ASR/TTS/speaker models: https://k2-fsa.github.io/sherpa/onnx/pretrained_models/index.html
 - Sherpa-ONNX TTS model package: https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
-- Sherpa-ONNX Russian streaming ASR model: https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+- Vosk Android runtime: https://alphacephei.com/vosk/install
+- Official Russian Vosk model: https://alphacephei.com/vosk/models
 - Sherpa-ONNX speaker model and official checksum manifest: https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models
 
 ## Verification status
