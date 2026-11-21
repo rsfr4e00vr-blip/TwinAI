@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.twinai.app.MainActivity
 import com.twinai.app.core.TwinCore
@@ -43,6 +44,20 @@ class HubVoiceService : Service() {
 
     private fun handleCommand(phrase: String): String {
         val normalized = phrase.trim().lowercase()
+        val settingsAction = when (normalized) {
+            "открой настройки", "настройки" -> Settings.ACTION_SETTINGS
+            "открой настройки wi-fi", "открой настройки wifi", "настройки wi-fi", "настройки wifi" -> Settings.ACTION_WIFI_SETTINGS
+            "открой настройки bluetooth", "настройки bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+            "открой настройки экрана", "настройки экрана" -> Settings.ACTION_DISPLAY_SETTINGS
+            "открой настройки звука", "настройки звука" -> Settings.ACTION_SOUND_SETTINGS
+            else -> null
+        }
+        if (settingsAction != null) {
+            return runCatching {
+                startActivity(Intent(settingsAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Открываю системные настройки. Изменения подтвердить должен ты."
+            }.getOrElse { "Не удалось открыть настройки: ${it.message}" }
+        }
         if (normalized.startsWith("открой ")) {
             val appName = phrase.substringAfter(" ").trim()
             return if (controller?.launchApp(appName) == true) "Уже открываю $appName."
@@ -59,6 +74,7 @@ class HubVoiceService : Service() {
         val deviceVerbs = listOf(
             "назад", "домой", "на главный", "рабочий стол", "последние приложения", "недавние",
             "уведомлени", "быстрые настройки", "открой быстрые настройки", "меню питания", "открой меню питания",
+            "настройки wi-fi", "настройки wifi", "открой настройки", "настройки bluetooth", "настройки экрана", "настройки звука",
             "разделенный экран", "громче", "увеличь громкость", "тише", "уменьши громкость", "выключи звук",
             "без звука", "заблокируй", "выключи экран", "нажми ", "долгое нажатие ", "введи ",
             "прочитай экран", "что на экране", "найди на экране ", "прокрути ", "свайп ", "тап "
