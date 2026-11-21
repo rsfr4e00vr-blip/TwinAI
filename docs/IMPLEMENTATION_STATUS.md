@@ -17,7 +17,7 @@ This status distinguishes source implementation from a verified Android runtime.
 | PC Master | Python CLI source present; syntax check passes; live Warehouse integration test pending |
 | Session persistence | Pair token stored; GET retries once; POST not retried to avoid duplicate task execution |
 | Voice | Vosk Russian grammar-constrained «Твин» wake detector + Sherpa T-one streaming CTC command ASR + Piper Irina VITS + ERes2Net owner-speaker verification source integrated; full Android build/device calibration pending |
-| Wake word / always-listening | Vosk Russian model uses a constrained grammar containing «твин»/«твинь» for local wake spotting; Sherpa T-one performs unrestricted command transcription; this is grammar-KWS, not a tiny standalone neural KWS model; device tests pending |
+| Wake word / always-listening | Vosk Russian model uses a constrained grammar containing «твин»/«твинь» for local wake spotting; Sherpa T-one performs command transcription. If T-one is unavailable, voice commands fail closed rather than falling back to incomplete Vosk grammar recognition. This is grammar-KWS, not a tiny standalone neural KWS model; device tests pending |
 | Battery optimization | Diagnostics and recommendations only; no privileged OS tuning |
 | Network security | Pairing code + token; API still plain HTTP, LAN testing only; do not expose to internet |
 | APK / native build | Not verified in this authoring environment; GitHub Actions workflow added to produce debug APK |
@@ -43,7 +43,7 @@ Do not label this a tested release until GitHub Actions completes successfully a
 
 ## 0.7.0 offline voice and memory implementation
 - Irina Piper/VITS: Sherpa-ONNX OfflineTts integration; first-run installer downloads the official Russian Irina model package, tokens and eSpeak-NG phonemizer data; Vosk downloads the official 45 MB Russian model and Sherpa downloads the 138 MB T-one command model separately; validates the Irina ONNX against its pinned MD5 and the speaker model against its pinned SHA-256.
-- Russian speech input and activation phrase: local Vosk small Russian model with a grammar limited to «твин»/«твинь» while waiting, plus a separate 138 MB T-one CTC streaming model for command transcription. T-one expects 8 kHz; 16 kHz microphone audio is resampled locally.
+- Russian speech input and activation phrase: local Vosk small Russian model with a grammar limited to «твин»/«твинь» while waiting, plus a separate 138 MB T-one CTC streaming model for command transcription. T-one expects 8 kHz; 16 kHz microphone audio is downsampled locally. If T-one cannot be downloaded or loaded, the wake detector reports the failure and does not execute commands.
 - Owner voice: ERes2Net embeddings from three enrollment samples; stored embedding is encrypted using AES-GCM with an Android Keystore key. A cosine-similarity threshold is currently a starting value and requires device calibration.
 - Screen-off: microphone foreground service and partial CPU wake lock are implemented. Android 14/15 foreground-service policy, permissions, battery settings and OEM process management still apply.
 - Anti-spoof: no certified liveness or replay-attack detection. A convincing replay may still pass speaker similarity checks; do not use this as a security authenticator.
