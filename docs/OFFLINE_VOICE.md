@@ -10,17 +10,17 @@
 ## First start
 
 1. Grant microphone permission and start TwinAI from the Hub tab.
-2. The service downloads the Piper voice package, Russian streaming ASR archive and speaker embedding model to app-private storage.
+2. The service downloads the Piper voice package, Russian streaming ASR archive (about 138 MB model, 8 kHz input) and speaker embedding model to app-private storage.
 3. The installer checks required model files, the Irina ONNX MD5 and the speaker model SHA-256 before loading.
 4. Select «Записать мой голос · 3 образца» and speak for the full duration of all three sample windows.
 5. Say «Твин», then give a complete command. Very short phrases are rejected because they do not contain enough speech for speaker verification.
 
-Model downloads require network access once. Recognition and synthesis are local after successful installation.
+The Russian T-one model alone is about 138 MB; the Piper voice and speaker model add further storage. Model downloads require network access once. Recognition and synthesis are local after successful installation.
 
 ## Important limits
 
 - The «Твин» detector is currently ASR-based local phrase detection, not a compact dedicated KWS neural network. It is heavier than a specialized wake-word model and may have false detections or misses.
-- The ERes2Net threshold (0.62) is a starting value, not a calibrated biometric threshold. It must be tested with the owner's voice and other speakers on the target phone.
+- The ERes2Net model is trained on VoxCeleb speech and may be less sharp across languages; the threshold (0.62) is a starting value, not a calibrated biometric threshold. It must be tested with the owner's voice and other speakers on the target phone.
 - No certified liveness or replay-attack defence is implemented. Do not use voice similarity as a banking-grade or security-grade authenticator.
 - The foreground service and partial wake lock improve screen-off continuity but increase battery consumption. Android versions and OEM power managers may still stop or restrict the service. It cannot run when the phone is powered off.
 - Text-to-speech falls back to Android TTS if the Piper models are not ready or ONNX playback fails.
