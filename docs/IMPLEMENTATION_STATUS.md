@@ -16,8 +16,8 @@ This status distinguishes source implementation from a verified Android runtime.
 | Android Client | Pairing, chat, tasks, history, projects and skills API present; live device test pending |
 | PC Master | Python CLI source present; syntax check passes; live Warehouse integration test pending |
 | Session persistence | Pair token stored; GET retries once; POST not retried to avoid duplicate task execution |
-| Voice | Push-to-talk via Android recognizer and system TTS; voice gender depends on installed system voices |
-| Wake word / always-listening | Not implemented; Android microphone foreground restrictions apply |
+| Voice | Sherpa-ONNX local Russian streaming ASR + Piper Irina VITS + ERes2Net speaker verification source integrated; full Android build/device calibration pending |
+| Wake word / always-listening | Local Russian streaming ASR detects «Твин»; dedicated compact KWS model not yet integrated; microphone foreground service + partial wake lock; device tests pending |
 | Battery optimization | Diagnostics and recommendations only; no privileged OS tuning |
 | Network security | Pairing code + token; API still plain HTTP, LAN testing only; do not expose to internet |
 | APK / native build | Not verified in this authoring environment; GitHub Actions workflow added to produce debug APK |
@@ -39,3 +39,14 @@ This status distinguishes source implementation from a verified Android runtime.
 
 ## Release gate
 Do not label this a tested release until GitHub Actions completes successfully and a real arm64 Android phone completes: model download, model load, two-turn chat, app restart, Warehouse pairing, remote Client chat, remote task, and history restore. TLS is required before exposing the network API outside a trusted LAN.
+
+
+## 0.7.0 offline voice and memory implementation
+- Irina Piper/VITS: Sherpa-ONNX OfflineTts integration; first-run installer downloads the official Russian Irina model package, tokens and eSpeak data, then checks the ONNX model MD5 against the user-supplied model hash.
+- Russian speech input and activation phrase: local Sherpa-ONNX streaming T-one Russian recognizer; phrase «Твин» is gated on-device. This is local ASR-based wake detection, not a dedicated compact KWS network.
+- Owner voice: ERes2Net embeddings from three enrollment samples; stored embedding is encrypted using AES-GCM with an Android Keystore key. A cosine-similarity threshold is currently a starting value and requires device calibration.
+- Screen-off: microphone foreground service and partial CPU wake lock are implemented. Android 14/15 foreground-service policy, permissions, battery settings and OEM process management still apply.
+- Anti-spoof: no certified liveness or replay-attack detection. A convincing replay may still pass speaker similarity checks; do not use this as a security authenticator.
+- Learning: the assistant stores notes, profile facts, documents and user-taught procedures, then retrieves relevant content into the prompt. This is not model-weight fine-tuning or guaranteed learning of arbitrary new capabilities.
+- Android control: expanded AccessibilityService actions are available only after explicit user enablement. Privileged firmware/system control requires a separately built, signed system image or root-level integration and is not included.
+- Release gate: full Gradle build, APK install, model downloads, Russian recognition accuracy, speaker false-accept/false-reject calibration, audio playback, screen-off battery behaviour, and remote Warehouse/Client memory API tests on a physical Android device.
