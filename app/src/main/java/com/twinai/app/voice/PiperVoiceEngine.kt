@@ -22,7 +22,8 @@ class PiperVoiceEngine(context: Context) {
         val dir = models.piperDir
         val model = File(dir, "ru_RU-irina-medium.onnx")
         val tokens = File(dir, "tokens.txt")
-        require(model.isFile && tokens.isFile) {
+        val espeak = File(dir, "espeak-ng-data")
+        require(model.isFile && tokens.isFile && File(espeak, "phontab").isFile) {
             "Голос Irina ещё не установлен. Сначала подготовь офлайн-модели."
         }
         val config = OfflineTtsConfig(
@@ -30,6 +31,7 @@ class PiperVoiceEngine(context: Context) {
                 vits = OfflineTtsVitsModelConfig(
                     model = model.absolutePath,
                     tokens = tokens.absolutePath,
+                    dataDir = espeak.absolutePath,
                     noiseScale = 0.667f,
                     noiseScaleW = 0.8f,
                     lengthScale = 1.0f
