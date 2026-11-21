@@ -42,7 +42,7 @@ Do not label this a tested release until GitHub Actions completes successfully a
 
 
 ## 0.7.0 offline voice and memory implementation
-- Irina Piper/VITS: Sherpa-ONNX OfflineTts integration; first-run installer downloads the official Russian Irina model package, tokens and eSpeak data, then checks the ONNX model MD5 against the user-supplied model hash.
+- Irina Piper/VITS: Sherpa-ONNX OfflineTts integration; first-run installer downloads the official Russian Irina model package, tokens, then checks the ONNX model MD5 against the user-supplied model hash.
 - Russian speech input and activation phrase: local Sherpa-ONNX streaming T-one Russian recognizer; phrase «Твин» is gated on-device. This is local ASR-based wake detection, not a dedicated compact KWS network.
 - Owner voice: ERes2Net embeddings from three enrollment samples; stored embedding is encrypted using AES-GCM with an Android Keystore key. A cosine-similarity threshold is currently a starting value and requires device calibration.
 - Screen-off: microphone foreground service and partial CPU wake lock are implemented. Android 14/15 foreground-service policy, permissions, battery settings and OEM process management still apply.
