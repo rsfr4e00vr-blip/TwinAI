@@ -1,0 +1,280 @@
+package com.twinai.app.voice
+
+import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.PowerManager
+import com.k2fsa.sherpa.onnx.EndpointConfig
+import com.k2fsa.sherpa.onnx.EndpointRule
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineRecognizer
+import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OnlineToneCtcModelConfig
+import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor
+import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.sqrt
+
+/** Local Russian streaming recognition, «Твин» gate and enrolled-speaker verification. */
+class LocalRussianVoiceRuntime(
+    context: Context,
+    private val onCommand: (String) -> String,
+    private val onSpeak: (String) -> Unit,
+    private val onState: (String) -> Unit,
+) {
+    private val app = context.applicationContext
+    private val installer = SherpaModelInstaller(app)
+    private val identity = VoiceIdentityStore(app)
+    private val worker = Executors.newSingleThreadExecutor()
+    private val running = AtomicBoolean(false)
+    @Volatile private var enrollmentRequested = false
+    @Volatile private var recorder: AudioRecord? = null
+    private var extractor: SpeakerEmbeddingExtractor? = null
+    private var recognizer: OnlineRecognizer? = null
+    private var stream: com.k2fsa.sherpa.onnx.OnlineStream? = null
+    private var awaitingCommand = false
+
+    fun start() {
+        if (running.compareAndSet(false, true)) worker.execute { runLoop() }
+    }
+
+    fun stop() {
+        running.set(false)
+        runCatching { recorder?.stop() }
+        onState("Локальное голосовое управление остановлено")
+    }
+
+    fun requestOwnerEnrollment() {
+        enrollmentRequested = true
+        if (!running.get()) start()
+        onState("Подготовка записи голоса владельца…")
+    }
+
+    private fun runLoop() {
+        var activeRecorder: AudioRecord? = null
+        var wakeLock: PowerManager.WakeLock? = null
+        try {
+            onState("Проверяю и устанавливаю офлайн-движки…")
+            runBlocking { installer.ensureAll(onProgress = onState) }
+            val asrDir = installer.asrDir
+            val model = File(asrDir, "model.onnx")
+            val tokens = File(asrDir, "tokens.txt")
+            require(model.isFile && tokens.isFile) { "Русская офлайн-модель распознавания не установлена" }
+            recognizer = OnlineRecognizer(
+                config = OnlineRecognizerConfig(
+                    featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+                    modelConfig = OnlineModelConfig(
+                        toneCtc = OnlineToneCtcModelConfig(model = model.absolutePath),
+                        tokens = tokens.absolutePath,
+                        numThreads = 2,
+                        debug = false,
+                        provider = "cpu"
+                    ),
+                    endpointConfig = EndpointConfig(
+                        rule1 = EndpointRule(false, 0.75f, 0.0f),
+                        rule2 = EndpointRule(true, 0.45f, 0.0f),
+                        rule3 = EndpointRule(false, 0.0f, 18.0f)
+                    ),
+                    enableEndpoint = true,
+                    decodingMethod = "greedy_search"
+                )
+            )
+            stream = recognizer!!.createStream()
+            extractor = SpeakerEmbeddingExtractor(
+                config = SpeakerEmbeddingExtractorConfig(
+                    model = installer.speakerFile.absolutePath,
+                    numThreads = 2,
+                    debug = false,
+                    provider = "cpu"
+                )
+            )
+            val minBuffer = AudioRecord.getMinBufferSize(
+                SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            require(minBuffer > 0) { "Микрофон не поддерживает PCM 16 kHz" }
+            activeRecorder = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minBuffer * 2, SAMPLE_RATE * 2)
+            )
+            require(activeRecorder.state == AudioRecord.STATE_INITIALIZED) { "Не удалось открыть микрофон" }
+            recorder = activeRecorder
+            activeRecorder.startRecording()
+            val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TwinAI:VoiceListener").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            onState(if (identity.hasOwner()) "Офлайн-слушание активно. Скажи «Твин»." else "Офлайн-движки готовы. Сначала зарегистрируй свой голос.")
+            val pcm = ShortArray(CHUNK_SAMPLES)
+            val utterance = ArrayList<Float>(SAMPLE_RATE * 8)
+            while (running.get()) {
+                if (enrollmentRequested) {
+                    enrollmentRequested = false
+                    performEnrollment(activeRecorder)
+                    utterance.clear()
+                    recognizer?.reset(stream!!)
+                    awaitingCommand = false
+                    onState("Голос владельца зарегистрирован. Скажи «Твин».")
+                    continue
+                }
+                val count = activeRecorder.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
+                if (count <= 0) {
+                    if (count == AudioRecord.ERROR_DEAD_OBJECT) error("Служба микрофона была остановлена Android")
+                    continue
+                }
+                val samples = FloatArray(count) { pcm[it] / 32768.0f }
+                utterance.addAll(samples.toList())
+                if (utterance.size > SAMPLE_RATE * 12) utterance.subList(0, utterance.size - SAMPLE_RATE * 8).clear()
+                val currentStream = stream ?: continue
+                val currentRecognizer = recognizer ?: continue
+                currentStream.acceptWaveform(samples, SAMPLE_RATE)
+                while (currentRecognizer.isReady(currentStream)) currentRecognizer.decode(currentStream)
+                if (currentRecognizer.isEndpoint(currentStream)) {
+                    val text = currentRecognizer.getResult(currentStream).text.trim()
+                    val captured = utterance.toFloatArray()
+                    currentRecognizer.reset(currentStream)
+                    utterance.clear()
+                    if (text.isNotBlank()) handleUtterance(text, captured, activeRecorder)
+                }
+            }
+        } catch (error: Throwable) {
+            if (running.get()) onState("Ошибка локального голоса: ${error.message ?: error.javaClass.simpleName}")
+        } finally {
+            running.set(false)
+            runCatching { activeRecorder?.stop() }
+            activeRecorder?.release()
+            runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+            wakeLock = null
+            recorder = null
+            stream?.release(); stream = null
+            recognizer?.release(); recognizer = null
+            extractor?.release(); extractor = null
+        }
+    }
+
+    private fun handleUtterance(text: String, samples: FloatArray, audioRecord: AudioRecord) {
+        val normalized = normalize(text)
+        val hasWake = WAKE_REGEX.containsMatchIn(normalized)
+        if (!awaitingCommand && !hasWake) return
+        if (!identity.hasOwner()) {
+            onState("Сначала зарегистрируй голос владельца кнопкой «Записать мой голос».")
+            return
+        }
+        val commandText = if (hasWake) WAKE_REGEX.replace(normalized, " ").trim() else normalized
+        val embedding = runCatching { createEmbedding(samples) }.getOrNull()
+        if (embedding == null) {
+            onState("Фраза слишком короткая для проверки голоса. Скажи команду целиком, не только «Твин».")
+            awaitingCommand = hasWake
+            if (hasWake) speakWithMicPaused(audioRecord, "Да, слушаю. Скажи команду полной фразой.")
+            return
+        }
+        val enrolled = identity.load()
+        if (enrolled == null || cosine(enrolled, embedding) < OWNER_THRESHOLD) {
+            awaitingCommand = false
+            onState("Голос не совпал с зарегистрированным владельцем. Команда не выполнена.")
+            return
+        }
+        if (commandText.isBlank()) {
+            awaitingCommand = true
+            onState("Владелец подтверждён. Жду команду.")
+            speakWithMicPaused(audioRecord, "Да, я слушаю.")
+            return
+        }
+        awaitingCommand = false
+        onState("Владелец подтверждён. Выполняю команду локально.")
+        val response = runCatching { onCommand(commandText) }
+            .getOrElse { "Не удалось выполнить команду: ${it.message ?: "ошибка"}" }
+        speakWithMicPaused(audioRecord, response)
+    }
+
+    private fun speakWithMicPaused(audioRecord: AudioRecord, text: String) {
+        runCatching { audioRecord.stop() }
+        try { onSpeak(text) }
+        finally { if (running.get()) runCatching { audioRecord.startRecording() } }
+    }
+
+    private fun performEnrollment(audioRecord: AudioRecord) {
+        val model = extractor ?: error("Модель распознавания голоса владельца не готова")
+        val samples = ArrayList<FloatArray>(3)
+        repeat(3) { index ->
+            onState("Запись образца ${index + 1}/3. Говори непрерывно около 4 секунд.")
+            val capture = captureSeconds(audioRecord, 4)
+            require(rms(capture) > 0.008f) { "В записи ${index + 1} почти нет голоса. Повтори регистрацию." }
+            samples += embedding(model, capture)
+        }
+        val dimension = samples.first().size
+        require(samples.all { it.size == dimension }) { "Размер голосовых признаков не совпадает" }
+        val mean = FloatArray(dimension) { i -> samples.sumOf { it[i].toDouble() }.toFloat() / samples.size }
+        identity.save(normalizeEmbedding(mean))
+    }
+
+    private fun createEmbedding(samples: FloatArray): FloatArray? {
+        if (samples.size < SAMPLE_RATE * MIN_VERIFY_SECONDS || rms(samples) < 0.006f) return null
+        return embedding(extractor ?: return null, samples)
+    }
+
+    private fun embedding(engine: SpeakerEmbeddingExtractor, samples: FloatArray): FloatArray {
+        val input = engine.createStream()
+        return try {
+            input.acceptWaveform(samples, SAMPLE_RATE)
+            input.inputFinished()
+            require(engine.isReady(input)) { "Недостаточно чистой речи для голосовой проверки" }
+            normalizeEmbedding(engine.compute(input))
+        } finally { input.release() }
+    }
+
+    private fun captureSeconds(audioRecord: AudioRecord, seconds: Int): FloatArray {
+        val total = SAMPLE_RATE * seconds
+        val result = FloatArray(total)
+        val buffer = ShortArray(2048)
+        var offset = 0
+        while (offset < total && running.get()) {
+            val count = audioRecord.read(buffer, 0, minOf(buffer.size, total - offset), AudioRecord.READ_BLOCKING)
+            if (count > 0) {
+                for (i in 0 until count) result[offset + i] = buffer[i] / 32768.0f
+                offset += count
+            } else if (count == AudioRecord.ERROR_DEAD_OBJECT) error("Микрофон отключён во время регистрации")
+        }
+        require(offset == total) { "Регистрация голоса была прервана" }
+        return result
+    }
+
+    private fun normalize(text: String): String = text.lowercase()
+        .replace('ё', 'е')
+        .replace(Regex("[^а-яa-z0-9\\s]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    private fun rms(samples: FloatArray): Float {
+        if (samples.isEmpty()) return 0f
+        var sum = 0.0
+        samples.forEach { sum += it * it }
+        return sqrt(sum / samples.size).toFloat()
+    }
+
+    private fun normalizeEmbedding(values: FloatArray): FloatArray {
+        val norm = sqrt(values.sumOf { it.toDouble() * it }.toFloat()).coerceAtLeast(1e-9f)
+        return FloatArray(values.size) { values[it] / norm }
+    }
+
+    private fun cosine(a: FloatArray, b: FloatArray): Float {
+        if (a.size != b.size || a.isEmpty()) return -1f
+        return a.indices.sumOf { a[it].toDouble() * b[it] }.toFloat()
+    }
+
+    companion object {
+        private const val SAMPLE_RATE = 16_000
+        private const val CHUNK_SAMPLES = 1_600
+        private const val MIN_VERIFY_SECONDS = 1.35f
+        private const val OWNER_THRESHOLD = 0.62f
+        private val WAKE_REGEX = Regex("\\bтвин(?:и|ь)?\\b")
+    }
+}
