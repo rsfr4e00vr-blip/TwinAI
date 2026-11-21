@@ -59,4 +59,12 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - ADB shell rights are not root and vary by device/Android version.
 
 - Knowledge import supports text, Markdown, source code and searchable PDF text layers (25 MB / 300 page / 150k extracted-character bounds); scanned PDFs still need OCR.
-\n\n## 0.8.0 model library\n- Selected model ID is stored in Warehouse preferences; the existing 0.5B model remains the default and keeps its original filename.\n- Coder 1.5B is a separate file; it does not overwrite the 0.5B profile.\n- DownloadManager writes to a staging file. Promotion occurs only after successful Android status plus minimum-size and GGUF magic checks.\n- Import uses a temporary file and rollback-safe replacement. GGUF header validation does not guarantee architecture/template compatibility; llama.cpp must successfully load and answer.\n- Native runtime serializes model switching and inference; only one model is resident.\n- Not verified in this environment: CI for this update, actual Coder model download/inference, device RAM/thermal behaviour, and screen-off tests.\n
+
+
+## 0.8.0 model library
+- Selected model ID is stored in Warehouse preferences; the existing 0.5B model remains the default and keeps its original filename.
+- Coder 1.5B is a separate file; it does not overwrite the 0.5B profile.
+- DownloadManager writes to a staging file. Promotion occurs only after successful Android status plus minimum-size and GGUF magic checks.
+- Import uses a temporary file and rollback-safe replacement. GGUF header validation does not guarantee architecture/template compatibility; llama.cpp must successfully load and answer.
+- Native runtime serializes model switching and inference; only one model is resident.
+- Not verified in this environment: CI for this update, actual Coder model download/inference, device RAM/thermal behaviour, and screen-off tests.
