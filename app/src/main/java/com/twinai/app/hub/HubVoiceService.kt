@@ -81,7 +81,7 @@ class HubVoiceService : Service() {
             return runCatching { ShizukuDeviceController.getDeviceInfo() }
                 .getOrElse { "Не удалось прочитать устройство: ${it.message}" }
         }
-        val brightnessMatch = Regex("""(?:яркость|установи яркость)\\s+(\\d{1,3})(%)?""").find(normalized)
+        val brightnessMatch = Regex("""(?:яркость|установи яркость)\s+(\d{1,3})(%)?""").find(normalized)
         if (brightnessMatch != null) {
             requireShizuku()?.let { return it }
             val amount = brightnessMatch.groupValues[1].toIntOrNull() ?: return "Назови яркость числом от 0 до 255 или процентом."
@@ -90,7 +90,7 @@ class HubVoiceService : Service() {
             return runCatching { ShizukuDeviceController.setScreenBrightness(value); "Яркость установлена: $value из 255." }
                 .getOrElse { "Не удалось изменить яркость: ${it.message}" }
         }
-        val timeoutMatch = Regex("""(?:таймаут экрана|выключение экрана через)\\s+(\\d{1,4})""").find(normalized)
+        val timeoutMatch = Regex("""(?:таймаут экрана|выключение экрана через)\s+(\d{1,4})""").find(normalized)
         if (timeoutMatch != null) {
             requireShizuku()?.let { return it }
             val seconds = timeoutMatch.groupValues[1].toIntOrNull() ?: return "Назови время в секундах."
@@ -99,7 +99,7 @@ class HubVoiceService : Service() {
             return runCatching { ShizukuDeviceController.setScreenTimeout(milliseconds.toInt()); "Таймаут экрана установлен: $seconds секунд." }
                 .getOrElse { "Не удалось изменить таймаут: ${it.message}" }
         }
-        val animationMatch = Regex("""(?:скорость анимации|анимация)\\s+(\\d+(?:[.,]\\d+)?)""").find(normalized)
+        val animationMatch = Regex("""(?:скорость анимации|анимация)\s+(\d+(?:[.,]\d+)?)""").find(normalized)
         if (animationMatch != null) {
             requireShizuku()?.let { return it }
             val scale = animationMatch.groupValues[1].replace(',', '.').toFloatOrNull()
