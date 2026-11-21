@@ -103,16 +103,7 @@ Accessibility controls are enabled directly in Android settings and include navi
 - Выбор между Qwen2.5 0.5B и Qwen2.5-Coder 1.5B.
 - Безопасная staged-загрузка, проверка размера/сигнатуры GGUF и импорт локального файла.
 - Проверка CI и реального устройства остаётся обязательной перед объявлением релиза полностью проверенным.
-\n\n## 0.9.0 development — PocketPal as an optional second engine\n\nThe Warehouse can select either the embedded TwinAI Local GGUF engine or a separately installed PocketPal AI app through PocketPal's loopback OpenAI-compatible Local API. PocketPal must have a model loaded and its Local API server enabled (may require PocketPal Plus in store builds). See [PocketPal companion setup](docs/POCKETPAL_COMPANION.md).\n
-
-## TwinAI 0.11.1 — Standalone Android app
-
-- Removed Shizuku API/provider, privileged service, AIDL bridge and all Shizuku setup UI.
-- Removed the PocketPal companion backend, its app-detection/install UI and its package visibility query. AI inference remains in the embedded TwinAI engine.
-- Native Android permissions are requested for TwinAI directly. Accessibility and Modify system settings must be enabled in Android's system settings by the user.
-- Android's public APIs cannot grant privileged shell-only operations such as force-stopping arbitrary apps or changing protected global animation scales. These are reported as platform restrictions rather than delegated to a second app.
-
-## TwinAI 0.10.0 — Built-in Android controls
+\n\n## TwinAI 0.10.0 — Built-in Android controls
 
 - All AI inference uses models managed by TwinAI and runs inside the app; no PocketPal companion application is required.
 - Android permission prompts and system settings are handled for TwinAI directly. No Shizuku or ADB companion is required.
