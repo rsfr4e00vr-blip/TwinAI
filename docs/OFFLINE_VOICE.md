@@ -15,7 +15,7 @@
 4. Select «Записать мой голос · 3 образца» and speak for the full duration of all three sample windows.
 5. Say «Твин», then give a complete command. Very short phrases are rejected because they do not contain enough speech for speaker verification.
 
-The Russian T-one model alone is about 138 MB; the Piper voice and speaker model add further storage. Model downloads require network access once. Recognition and synthesis are local after successful installation.
+The Russian T-one model alone is about 138 MB; the Piper voice and speaker model add further storage. Model downloads require network access once. The Irina package and eSpeak-NG phonemizer data are installed separately. Recognition and synthesis are local after successful installation.
 
 ## Important limits
 
@@ -30,7 +30,7 @@ The Russian T-one model alone is about 138 MB; the Piper voice and speaker model
 
 ## Upstream references
 
-- Sherpa-ONNX Android/JitPack setup: https://k2-fsa.github.io/sherpa/onnx/java-api/android.html
+- Sherpa-ONNX Android/JitPack setup (v1.13.5): https://k2-fsa.github.io/sherpa/onnx/java-api/android.html
 - Sherpa-ONNX pretrained ASR/TTS/speaker models: https://k2-fsa.github.io/sherpa/onnx/pretrained_models/index.html
 - Sherpa-ONNX TTS model package: https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
 - Sherpa-ONNX Russian streaming ASR model: https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
