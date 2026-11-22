@@ -15,6 +15,8 @@ import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Outbound-only Warehouse tunnel. The phone never opens an inbound internet port:
@@ -31,6 +33,9 @@ class WarehouseRelayClient private constructor(
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
     private val executor = Executors.newCachedThreadPool()
+    private val reconnectExecutor = Executors.newSingleThreadScheduledExecutor()
+    private val reconnectPending = AtomicBoolean(false)
+    private val reconnectAttempts = AtomicInteger(0)
     @Volatile private var socket: WebSocket? = null
     @Volatile private var stopped = false
     @Volatile private var connected = false
@@ -59,6 +64,7 @@ class WarehouseRelayClient private constructor(
         socket?.close(1000, "Warehouse stopped")
         socket = null
         executor.shutdownNow()
+        reconnectExecutor.shutdownNow()
         http.dispatcher.executorService.shutdown()
         http.connectionPool.evictAll()
     }
@@ -74,8 +80,14 @@ class WarehouseRelayClient private constructor(
             .build()
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (stopped) {
+                    webSocket.close(1000, "Warehouse stopped")
+                    return
+                }
                 socket = webSocket
                 connected = true
+                reconnectAttempts.set(0)
+                reconnectPending.set(false)
                 webSocket.send(JSONObject().put("type", "hello").put("protocol", 1).toString())
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -86,23 +98,30 @@ class WarehouseRelayClient private constructor(
             }
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) = Unit
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (socket === webSocket) socket = null
-                connected = false
-                reconnect()
+                if (socket === webSocket) {
+                    socket = null
+                    connected = false
+                    scheduleReconnect()
+                }
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (socket === webSocket) socket = null
-                connected = false
-                reconnect()
+                if (socket === webSocket) {
+                    socket = null
+                    connected = false
+                    scheduleReconnect()
+                }
             }
         })
     }
 
-    private fun reconnect() {
-        if (!stopped) executor.execute {
-            try { Thread.sleep(3000) } catch (_: InterruptedException) { return@execute }
-            connect()
-        }
+    private fun scheduleReconnect() {
+        if (stopped || !reconnectPending.compareAndSet(false, true)) return
+        val attempt = reconnectAttempts.incrementAndGet().coerceAtMost(7)
+        val delayMs = (1_000L shl (attempt - 1)).coerceAtMost(60_000L)
+        reconnectExecutor.schedule({
+            reconnectPending.set(false)
+            if (!stopped && !connected) connect()
+        }, delayMs, TimeUnit.MILLISECONDS)
     }
 
     private fun handleRequest(ws: WebSocket, request: JSONObject) {
