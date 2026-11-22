@@ -16,14 +16,11 @@ import java.net.URL
 /** Installs pinned offline voice models into app-private storage. */
 class SherpaModelInstaller(context: Context) {
     private val root = File(context.applicationContext.filesDir, "voice-models")
-    val piperDir get() = File(root, PIPER_DIR)
     val speakerFile get() = File(root, SPEAKER_FILE)
     val asrDir get() = File(root, ASR_DIR)
 
     suspend fun ensureAll(onProgress: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
         root.mkdirs()
-        ensureArchive(PIPER_URL, PIPER_ARCHIVE, piperDir, "ru_RU-irina-medium.onnx", 1_000_000L, PIPER_MD5, onProgress)
-        ensureArchive(ESPEAK_URL, ESPEAK_ARCHIVE, File(piperDir, "espeak-ng-data"), "phontab", 1L, null, onProgress)
         runCatching {
             if (!isCommandAsrReady()) asrDir.deleteRecursively()
             ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", 130_000_000L, null, onProgress)
@@ -39,17 +36,8 @@ class SherpaModelInstaller(context: Context) {
                 "Контрольная сумма модели распознавания владельца не совпала"
             }
         }
-        require(File(piperDir, "tokens.txt").isFile) { "В архиве Irina отсутствует tokens.txt" }
-        require(File(piperDir, "espeak-ng-data/phontab").isFile) { "Не установлены данные фонемизации eSpeak-NG" }
-        require(md5(File(piperDir, "ru_RU-irina-medium.onnx")) == PIPER_MD5) { "Контрольная сумма голоса Irina не совпала" }
-        onProgress("Офлайн-голосовые модели готовы")
+        onProgress("Модели распознавания речи готовы; озвучивание использует голос Android")
     }
-
-    fun isReady(): Boolean =
-        File(piperDir, "ru_RU-irina-medium.onnx").isFile &&
-        File(piperDir, "tokens.txt").isFile &&
-        File(piperDir, "espeak-ng-data/phontab").isFile &&
-        speakerFile.isFile
 
     fun isCommandAsrReady(): Boolean =
         File(asrDir, "model.onnx").isFile && File(asrDir, "model.onnx").length() >= 130_000_000L &&
@@ -136,7 +124,6 @@ class SherpaModelInstaller(context: Context) {
         }
     }
 
-    private fun md5(file: File) = digest(file, "MD5")
     private fun sha256(file: File) = digest(file, "SHA-256")
     private fun digest(file: File, algorithm: String): String {
         val digest = java.security.MessageDigest.getInstance(algorithm)
@@ -162,18 +149,12 @@ class SherpaModelInstaller(context: Context) {
     }
 
     companion object {
-        const val PIPER_DIR = "vits-piper-ru_RU-irina-medium"
         const val SPEAKER_FILE = "3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx"
         const val ASR_DIR = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
-        private const val PIPER_ARCHIVE = "irina-piper.tar.bz2"
-        private const val ESPEAK_ARCHIVE = "espeak-ng-data.tar.bz2"
-        private const val PIPER_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium.tar.bz2"
-        private const val ESPEAK_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2"
         private const val ASR_ARCHIVE = "russian-t-one-asr.tar.bz2"
         private const val ASR_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-t-one-russian-2025-09-08.tar.bz2"
         private const val SPEAKER_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx"
         private const val SPEAKER_SIZE = 26_485_263L
         private const val SPEAKER_SHA256 = "c59158379255ad66e161679cca6af8d52d51e389e3224ab7d7a7baae295c2db5"
-        private const val PIPER_MD5 = "21fbe77fdc68bdc35d7adb6bf4f52199"
     }
 }
