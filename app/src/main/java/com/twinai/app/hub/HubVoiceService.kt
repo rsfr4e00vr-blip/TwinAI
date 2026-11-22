@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.twinai.app.MainActivity
 import com.twinai.app.core.TwinCore
+import com.twinai.app.connect.client.MasterClient
 
 class HubVoiceService : Service() {
     private var controller: HubVoiceController? = null
@@ -81,7 +82,20 @@ class HubVoiceService : Service() {
         }
         val direct = directDeviceCommand(phrase)
         if (direct != null) return direct
-        return runCatching { TwinCore.get(this).chat(phrase) }
+        val core = TwinCore.get(this)
+        // On a Client phone, recognized speech is sent as text to the paired Warehouse.
+        // Raw microphone audio and owner voice samples remain local on this device.
+        if (core.role.equals("client", ignoreCase = true)) {
+            val warehouse = MasterClient(this)
+            return runCatching {
+                if (!warehouse.paired) {
+                    "Мастер не привязан к Складу. Открой Twin Connect и заверши привязку."
+                } else {
+                    warehouse.chat(phrase) {}
+                }
+            }.getOrElse { "Не удалось передать запрос на Склад: ${it.message ?: "нет соединения"}" }
+        }
+        return runCatching { core.chat(phrase) }
             .getOrElse { "Не смогла обработать запрос: ${it.message ?: "ошибка"}" }
     }
 

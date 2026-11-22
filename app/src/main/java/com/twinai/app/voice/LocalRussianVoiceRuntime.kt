@@ -55,6 +55,7 @@ class LocalRussianVoiceRuntime(
 
     fun stop() {
         running.set(false)
+        conversationUntilMs = 0L
         runCatching { recorder?.stop() }
         onState("Локальное голосовое управление остановлено")
     }
