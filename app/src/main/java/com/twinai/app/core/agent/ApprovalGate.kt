@@ -3,6 +3,7 @@ package com.twinai.app.core.agent
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -20,6 +21,15 @@ class ApprovalGate {
     // A single approval surface is shared by the UI, so serialize concurrent requests.
     private val requestLock = ReentrantLock()
     @Volatile private var active: Pending? = null
+    private val pendingListeners = CopyOnWriteArrayList<(Request?) -> Unit>()
+
+    fun addPendingListener(listener: (Request?) -> Unit) { pendingListeners.addIfAbsent(listener) }
+    fun removePendingListener(listener: (Request?) -> Unit) { pendingListeners.remove(listener) }
+
+    private fun publishPending(request: Request?) {
+        runCatching { onPending?.invoke(request) }
+        pendingListeners.forEach { listener -> runCatching { listener(request) } }
+    }
 
     fun request(tool: String, args: String): Boolean {
         if (autopilot) return true
@@ -28,11 +38,11 @@ class ApprovalGate {
             val pending = Pending()
             active = pending
             try {
-                onPending?.invoke(Request(tool, args.take(1500)))
+                publishPending(Request(tool, args.take(1500)))
                 pending.latch.await(120, TimeUnit.SECONDS) && pending.decision.get() == true
             } finally {
                 try {
-                    onPending?.invoke(null)
+                    publishPending(null)
                 } finally {
                     if (active === pending) active = null
                 }
