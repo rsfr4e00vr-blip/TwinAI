@@ -20,16 +20,17 @@ import com.twinai.app.connect.client.MasterClient
 class HubVoiceService : Service() {
     private var controller: HubVoiceController? = null
     @Volatile private var approvalRequest: ApprovalGate.Request? = null
+    private val approvalListener: (ApprovalGate.Request?) -> Unit = { request ->
+        approvalRequest = request
+        val status = if (request == null) "Подтверждение завершено" else "Нужно разрешить действие: ${request.tool}"
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(status))
+    }
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         startInForeground()
-        TwinCore.get(this).gate.onPending = { request ->
-            approvalRequest = request
-            val status = if (request == null) "Подтверждение завершено" else "Нужно разрешить действие: ${request.tool}"
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(status))
-        }
+        TwinCore.get(this).gate.addPendingListener(approvalListener)
         controller = HubVoiceController(this, ::handleCommand) { state ->
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
         }
@@ -243,7 +244,7 @@ class HubVoiceService : Service() {
     override fun onDestroy() {
         controller?.destroy()
         controller = null
-        TwinCore.get(this).gate.onPending = null
+        TwinCore.get(this).gate.removePendingListener(approvalListener)
         super.onDestroy()
     }
 
