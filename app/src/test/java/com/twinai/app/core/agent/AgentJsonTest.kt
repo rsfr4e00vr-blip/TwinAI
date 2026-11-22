@@ -39,7 +39,8 @@ class AgentJsonTest {
     }
     @Test
     fun parsesJsonAfterShortModelPreamble() {
-        val action = AgentJson.parse("Вот команда: \\n{\\\"final\\\":\\\"Ответ\\\"}")
+        val action = AgentJson.parse("""Вот команда:
+{"final":"Ответ"}""")
         assertEquals(AgentAction.Final("Ответ"), action)
     }
 
