@@ -388,7 +388,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         placeholder = { Text("https://twinai-relay.example.workers.dev") }
     )
     Button(
-        enabled = relayUrl.startsWith("https://") || relayUrl.startsWith("http://"),
+        enabled = relayUrl.startsWith("https://", true),
         modifier = Modifier.fillMaxWidth(),
         onClick = {
             thread {
