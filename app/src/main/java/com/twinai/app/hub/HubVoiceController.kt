@@ -29,8 +29,14 @@ class HubVoiceController(
     init {
         fallbackTts = TextToSpeech(app) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                fallbackTts?.language = Locale("ru", "RU")
-                onState("Системный русский голос Android готов")
+                val language = fallbackTts?.setLanguage(Locale("ru", "RU")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                when (language) {
+                    TextToSpeech.LANG_MISSING_DATA ->
+                        onState("Не установлены русские голосовые данные Android. Установи русский голос в настройках синтеза речи.")
+                    TextToSpeech.LANG_NOT_SUPPORTED ->
+                        onState("Выбранный синтезатор Android не поддерживает русский язык. Выбери другой голосовой движок.")
+                    else -> onState("Системный русский голос Android готов")
+                }
             } else {
                 onState("Системный синтез речи Android недоступен")
             }
@@ -42,16 +48,27 @@ class HubVoiceController(
         val clean = text.trim().take(2500)
         if (clean.isEmpty()) return
         val latch = CountDownLatch(1)
+        val failed = java.util.concurrent.atomic.AtomicBoolean(false)
         val utteranceId = "twinai-system-${UUID.randomUUID()}"
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) = Unit
             override fun onDone(id: String?) { if (id == utteranceId) latch.countDown() }
             @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) { if (id == utteranceId) latch.countDown() }
-            override fun onError(id: String?, errorCode: Int) { if (id == utteranceId) latch.countDown() }
+            override fun onError(id: String?) {
+                if (id == utteranceId) { failed.set(true); latch.countDown() }
+            }
+            override fun onError(id: String?, errorCode: Int) {
+                if (id == utteranceId) { failed.set(true); latch.countDown() }
+            }
         })
         val result = tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-        if (result == TextToSpeech.SUCCESS) runCatching { latch.await(30, TimeUnit.SECONDS) }
+        if (result != TextToSpeech.SUCCESS) {
+            onState("Android не принял текст для озвучивания.")
+            return
+        }
+        val completed = runCatching { latch.await(30, TimeUnit.SECONDS) }.getOrDefault(false)
+        if (!completed) onState("Системный голос Android не завершил озвучивание вовремя.")
+        else if (failed.get()) onState("Синтезатор Android сообщил об ошибке озвучивания.")
     }
 
     fun startContinuous() = runtime.start()
