@@ -31,26 +31,36 @@ export class WarehouseTunnel {
       headers,
       body: bodyBytes.byteLength ? bytesToBase64(new Uint8Array(bodyBytes)) : ""
     };
-    const result = await new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        resolve({ status: 504, headers: { "content-type": "application/json" }, body: btoa('{"error":"Warehouse request timed out"}') });
-      }, 190000);
-      this.pending.set(id, (message) => {
-        clearTimeout(timer);
-        resolve(message);
-      });
-      try { this.socket.send(JSON.stringify(payload)); }
-      catch {
-        clearTimeout(timer);
-        this.pending.delete(id);
-        resolve({ status: 503, headers: { "content-type": "application/json" }, body: btoa('{"error":"Warehouse connection lost"}') });
-      }
+    let entry;
+    let resolveStarted;
+    const started = new Promise((resolve) => { resolveStarted = resolve; });
+    const stream = new ReadableStream({
+      start(controller) { entry = { controller, resolveStarted, started: false, timer: null }; }
     });
-    const responseBody = result.body ? base64ToBytes(result.body) : new Uint8Array();
-    return new Response(responseBody, {
-      status: result.status || 502,
-      headers: { "cache-control": "no-store", ...(result.headers || {}) }
+    this.pending.set(id, entry);
+    entry.timer = setTimeout(() => {
+      this.pending.delete(id);
+      if (!entry.started) {
+        entry.started = true;
+        entry.resolveStarted({ status: 504, headers: { "content-type": "application/json" } });
+        try { entry.controller.enqueue(new TextEncoder().encode('{"error":"Warehouse request timed out"}')); entry.controller.close(); } catch {}
+      } else {
+        try { entry.controller.error(new Error("Warehouse request timed out")); } catch {}
+      }
+    }, 190000);
+    try { this.socket.send(JSON.stringify(payload)); }
+    catch {
+      clearTimeout(entry.timer);
+      this.pending.delete(id);
+      entry.started = true;
+      entry.resolveStarted({ status: 503, headers: { "content-type": "application/json" } });
+      entry.controller.enqueue(new TextEncoder().encode('{"error":"Warehouse connection lost"}'));
+      entry.controller.close();
+    }
+    const responseMeta = await started;
+    return new Response(stream, {
+      status: responseMeta.status || 502,
+      headers: { "cache-control": "no-store", ...(responseMeta.headers || {}) }
     });
   }
 
@@ -73,15 +83,37 @@ export class WarehouseTunnel {
     server.addEventListener("message", (event) => {
       let message;
       try { message = JSON.parse(event.data); } catch { return; }
-      if (message.type === "response" && typeof message.id === "string") {
-        const resolve = this.pending.get(message.id);
-        if (resolve) {
-          this.pending.delete(message.id);
-          resolve(message);
+      if (typeof message.id !== "string") return;
+      const entry = this.pending.get(message.id);
+      if (!entry) return;
+      if (message.type === "responseStart") {
+        entry.started = true;
+        entry.resolveStarted({ status: message.status || 200, headers: message.headers || {} });
+      } else if (message.type === "responseChunk") {
+        try { entry.controller.enqueue(base64ToBytes(message.body || "")); } catch {}
+      } else if (message.type === "responseEnd") {
+        clearTimeout(entry.timer);
+        this.pending.delete(message.id);
+        try { entry.controller.close(); } catch {}
+      } else if (message.type === "responseError") {
+        clearTimeout(entry.timer);
+        this.pending.delete(message.id);
+        if (!entry.started) {
+          entry.started = true;
+          entry.resolveStarted({ status: 502, headers: { "content-type": "application/json" } });
         }
+        try { entry.controller.error(new Error(message.error || "Warehouse relay error")); } catch {}
       }
     });
-    server.addEventListener("close", () => { if (this.socket === server) this.socket = null; });
+    server.addEventListener("close", () => {
+      if (this.socket === server) this.socket = null;
+      for (const [id, entry] of this.pending) {
+        clearTimeout(entry.timer);
+        if (!entry.started) { entry.started = true; entry.resolveStarted({ status: 503, headers: { "content-type": "application/json" } }); }
+        try { entry.controller.error(new Error("Warehouse tunnel disconnected")); } catch {}
+        this.pending.delete(id);
+      }
+    });
     server.addEventListener("error", () => { if (this.socket === server) this.socket = null; });
     return new Response(null, { status: 101, webSocket: client });
   }
