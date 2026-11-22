@@ -28,7 +28,7 @@ class ListAppsTool(private val context: Context) : AgentTool {
             .sortedBy { it.second.lowercase() }
             .take(100)
         if (apps.isEmpty()) ToolResult(false, "Не удалось получить список запускаемых приложений")
-        else ToolResult(true, apps.joinToString("\\n") { (pkg, label) -> "$label ($pkg)" })
+        else ToolResult(true, apps.joinToString("\n") { (pkg, label) -> "$label ($pkg)" })
     }.getOrElse { ToolResult(false, "Не удалось получить список приложений: ${it.message}") }
 }
 
