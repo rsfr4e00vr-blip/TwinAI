@@ -83,7 +83,7 @@ class HubVoiceService : Service() {
         val openPrefix = listOf("открой приложение ", "открой ", "запусти приложение ", "запусти ", "включи приложение ", "включи ")
             .firstOrNull { normalized.startsWith(it) }
         if (openPrefix != null) {
-            val requested = phrase.substringAfter(openPrefix, "").trim()
+            val requested = phrase.trim().drop(openPrefix.length).trim()
                 .replace(Regex("^(мне|пожалуйста)\\s+", RegexOption.IGNORE_CASE), "")
                 .trim().trimEnd('.', ',', '!', '?')
             val appName = when (requested.lowercase().replace('ё', 'е')) {
