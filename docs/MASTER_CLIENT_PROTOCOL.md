@@ -54,3 +54,13 @@ The Client only sends an item identifier or index. The Warehouse remains the sou
 - A paired Client can use the same Warehouse over Wi-Fi, mobile data (4G/5G), a phone hotspot, or a VPN, provided the selected endpoint is routable from the Client.
 - For public-internet access, deploy a TLS-terminating HTTPS reverse proxy/gateway in front of the Warehouse, or use a private VPN such as a trusted mesh VPN. Do not expose the current plain-HTTP Warehouse port directly to the public internet.
 - The app does not provision a cloud relay or VPN automatically. A relay service, TLS gateway, or VPN network must exist and be configured separately. The pairing code remains short-lived and the bearer token authenticates paired requests.
+
+
+## 0.14.0 — Cloud relay transport
+- The Warehouse opens an outbound TLS WebSocket to the owner's Cloudflare Worker Durable Object.
+- The Client sends its existing API requests to `https://<worker>/api/<warehouse-id>/v1/...`; the relay forwards them live to the Warehouse's loopback HTTP listener.
+- The Warehouse tunnel is authenticated with a random 256-bit relay key; the API still validates the existing one-time pairing code and per-device bearer token.
+- mDNS remains local Wi-Fi discovery only. The cloud relay is the cross-network option for mobile data, Wi-Fi, and hotspots.
+- Deploy from `cloud-relay/` using `npm install`, `npx wrangler login`, and `npm run deploy`. Full steps and limitations are in `cloud-relay/README.md`.
+- The relay forwards request/response bodies live; it does not persist model files, chat history, memory or request payloads. The Warehouse phone must remain online and its foreground service must stay alive.
+- A deployed Worker and two physical Android devices are still required to validate end-to-end behaviour. Do not describe the cloud relay as operational until those tests pass.
