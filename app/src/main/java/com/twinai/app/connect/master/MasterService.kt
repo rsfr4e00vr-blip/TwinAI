@@ -55,8 +55,8 @@ class MasterService : Service() {
                 this, 32, Intent(this, MasterService::class.java).setAction(ACTION_DENY),
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(android.R.drawable.checkbox_on_background, "Разрешить", approve)
-                .addAction(android.R.drawable.ic_delete, "Отклонить", deny)
+            builder.addAction(android.R.drawable.ic_menu_view, "Разрешить", approve)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Отклонить", deny)
         }
         return builder.build()
     }
