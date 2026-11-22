@@ -1,0 +1,175 @@
+package com.twinai.app.connect.master
+
+import android.content.Context
+import android.util.Base64
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.SecureRandom
+import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Outbound-only Warehouse tunnel. The phone never opens an inbound internet port:
+ * it keeps a TLS WebSocket to the user's deployed TwinAI relay.
+ */
+class WarehouseRelayClient private constructor(
+    private val context: Context,
+    private val workerBase: String
+) {
+    private val prefs = context.getSharedPreferences("twinai_warehouse_relay", Context.MODE_PRIVATE)
+    private val http = OkHttpClient.Builder()
+        .pingInterval(25, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+    private val executor = Executors.newCachedThreadPool()
+    @Volatile private var socket: WebSocket? = null
+    @Volatile private var stopped = false
+
+    private val warehouseId: String
+        get() = prefs.getString("warehouse_id", null) ?: UUID.randomUUID().toString().replace("-", "").also {
+            prefs.edit().putString("warehouse_id", it).apply()
+        }
+    private val relayKey: String
+        get() = prefs.getString("relay_key", null) ?: ByteArray(32).also(SecureRandom()::nextBytes)
+            .let { Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING) }
+            .also { prefs.edit().putString("relay_key", it).apply() }
+
+    val clientEndpoint: String get() = "${workerBase.trimEnd('/')}/api/$warehouseId"
+
+    fun start() {
+        stopped = false
+        connect()
+    }
+
+    fun stop() {
+        stopped = true
+        socket?.close(1000, "Warehouse stopped")
+        socket = null
+    }
+
+    private fun connect() {
+        if (stopped || socket != null) return
+        val base = workerBase.trim().trimEnd('/')
+        val wsBase = when {
+            base.startsWith("https://", true) -> "wss://" + base.substring(8)
+            base.startsWith("http://", true) -> "ws://" + base.substring(7)
+            else -> return
+        }
+        val request = Request.Builder()
+            .url("$wsBase/connect/$warehouseId?key=$relayKey")
+            .build()
+        socket = http.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                socket = webSocket
+                webSocket.send(JSONObject().put("type", "hello").put("protocol", 1).toString())
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val message = runCatching { JSONObject(text) }.getOrNull() ?: return
+                if (message.optString("type") == "request") {
+                    executor.execute { handleRequest(webSocket, message) }
+                }
+            }
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) = Unit
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (socket === webSocket) socket = null
+                reconnect()
+            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (socket === webSocket) socket = null
+                reconnect()
+            }
+        })
+    }
+
+    private fun reconnect() {
+        if (!stopped) executor.execute {
+            try { Thread.sleep(3000) } catch (_: InterruptedException) { return@execute }
+            connect()
+        }
+    }
+
+    private fun handleRequest(ws: WebSocket, request: JSONObject) {
+        val id = request.optString("id")
+        try {
+            val method = request.optString("method", "GET").uppercase()
+            val path = request.optString("path")
+            require(path.startsWith("/") && !path.startsWith("//")) { "Invalid relay path" }
+            val connection = (URL("http://127.0.0.1:8765$path").openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 8000
+                readTimeout = 190_000
+                doInput = true
+            }
+            val headers = request.optJSONObject("headers") ?: JSONObject()
+            headers.keys().forEach { key ->
+                if (key.equals("authorization", true) || key.equals("content-type", true) || key.equals("accept", true)) {
+                    connection.setRequestProperty(key, headers.optString(key))
+                }
+            }
+            val encoded = request.optString("body")
+            if (encoded.isNotEmpty() && method !in listOf("GET", "HEAD")) {
+                connection.doOutput = true
+                connection.outputStream.use { it.write(Base64.decode(encoded, Base64.DEFAULT)) }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+            val responseHeaders = JSONObject()
+            connection.getHeaderField("Content-Type")?.let { responseHeaders.put("content-type", it) }
+            connection.disconnect()
+            ws.send(JSONObject()
+                .put("type", "response")
+                .put("id", id)
+                .put("status", status)
+                .put("headers", responseHeaders)
+                .put("body", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                .toString())
+        } catch (e: Exception) {
+            ws.send(JSONObject().put("type", "response").put("id", id).put("status", 502)
+                .put("headers", JSONObject().put("content-type", "application/json"))
+                .put("body", Base64.encodeToString(JSONObject().put("error", e.message ?: "warehouse relay error").toString().toByteArray(), Base64.NO_WRAP))
+                .toString())
+        }
+    }
+
+    companion object {
+        @Volatile private var active: WarehouseRelayClient? = null
+
+        fun start(context: Context, workerBase: String): String {
+            require(workerBase.startsWith("https://") || workerBase.startsWith("http://")) {
+                "Адрес ретранслятора должен начинаться с https://"
+            }
+            val prefs = context.getSharedPreferences("twinai_warehouse_relay", Context.MODE_PRIVATE)
+            prefs.edit().putString("worker_base", workerBase.trim().trimEnd('/')).apply()
+            active?.stop()
+            return WarehouseRelayClient(context.applicationContext, workerBase.trim().trimEnd('/')).also {
+                active = it
+                it.start()
+            }.clientEndpoint
+        }
+
+        fun startSaved(context: Context) {
+            val base = context.getSharedPreferences("twinai_warehouse_relay", Context.MODE_PRIVATE)
+                .getString("worker_base", null) ?: return
+            if (base.isNotBlank()) start(context, base)
+        }
+
+        fun stopActive() {
+            active?.stop()
+            active = null
+        }
+
+        fun savedBase(context: Context): String =
+            context.getSharedPreferences("twinai_warehouse_relay", Context.MODE_PRIVATE)
+                .getString("worker_base", "") ?: ""
+    }
+}
