@@ -27,7 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 fun HubTab() {
     val context = LocalContext.current
     var active by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Голосовая помощница выключена") }
+    var status by remember { mutableStateOf("Голосовой модуль выключен") }
     var permissionRefresh by remember { mutableIntStateOf(0) }
     var enrollAfterPermission by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -91,7 +91,7 @@ fun HubTab() {
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("TWINAI HUB", style = MaterialTheme.typography.titleLarge)
-        Text("Голосовая помощница TwinAI", style = MaterialTheme.typography.titleMedium)
+        Text("Голосовой модуль TwinAI", style = MaterialTheme.typography.titleMedium)
         Text(status, color = MaterialTheme.colorScheme.primary)
         Button(onClick = {
             if (active) {
