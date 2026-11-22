@@ -69,12 +69,12 @@ ${tools.descriptions().joinToString("\n")}
         val id = UUID.randomUUID().toString()
         if (!model.isReady()) return AgentTask(id, clean, status = TaskStatus.FAILED, error = OfflineModel.NOTICE)
         val steps = mutableListOf<AgentStep>()
-        val ctx = context(clean)
-        val msgs = mutableListOf(
-            ChatMessage("system", systemPrompt()),
-            ChatMessage("user", if (ctx.isBlank()) clean else "Из памяти:\n$ctx\n\nЗадача: $clean"),
-        )
         try {
+            val ctx = context(clean)
+            val msgs = mutableListOf(
+                ChatMessage("system", systemPrompt()),
+                ChatMessage("user", if (ctx.isBlank()) clean else "Из памяти:\n$ctx\n\nЗадача: $clean"),
+            )
             for (i in 1..AgentSafety.MAX_STEPS_PER_TASK) {
                 val raw = model.complete(msgs)
                 when (val action = AgentJson.parse(raw)) {
