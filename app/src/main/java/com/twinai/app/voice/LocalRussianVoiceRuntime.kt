@@ -48,6 +48,8 @@ class LocalRussianVoiceRuntime(
     private var commandRecognizer: OnlineRecognizer? = null
     private var commandStream: OnlineStream? = null
     private var awaitingCommand = false
+    @Volatile private var conversationUntilMs = 0L
+    private val conversationWindowMs = 120_000L
 
     fun start() {
         if (running.compareAndSet(false, true)) worker.execute { runLoop() }
@@ -178,6 +180,11 @@ class LocalRussianVoiceRuntime(
             val pcm = ShortArray(CHUNK_SAMPLES)
             val utterance = ArrayList<Float>(SAMPLE_RATE * 8)
             while (running.get()) {
+                if (conversationUntilMs > 0L && System.currentTimeMillis() >= conversationUntilMs) {
+                    conversationUntilMs = 0L
+                    armWakeWord()
+                    onState("Режим разговора завершён по таймауту. Для нового разговора скажи «Твин».")
+                }
                 if (enrollmentRequested) {
                     enrollmentRequested = false
                     releaseCommandStream()
@@ -351,8 +358,25 @@ class LocalRussianVoiceRuntime(
             onState("Голос не совпал с зарегистрированным владельцем. Команда не выполнена.")
             return
         }
-        armWakeWord()
-        onState("Владелец подтверждён. Выполняю команду.")
+        val conversationalText = normalize(commandText)
+        val endConversation = conversationalText in setOf(
+            "заверши разговор", "закончи разговор", "хватит разговаривать",
+            "закончим разговор", "пока твин", "спасибо пока"
+        )
+        if (endConversation) {
+            conversationUntilMs = 0L
+            armWakeWord()
+            onState("Разговор завершён. Скажи «Твин», когда понадоблюсь.")
+            speakWithMicPaused(audioRecord, "Хорошо. Я снова жду обращение «Твин».")
+            return
+        }
+        val startsConversation = conversationalText.contains("давай поговорим") ||
+            conversationalText == "поговорим" || conversationalText.contains("начнем разговор")
+        conversationUntilMs = if (startsConversation || conversationUntilMs > System.currentTimeMillis()) {
+            System.currentTimeMillis() + conversationWindowMs
+        } else 0L
+        onState(if (conversationUntilMs > 0L) "Разговор активен. Можешь говорить без повторного обращения «Твин»." else "Владелец подтверждён. Выполняю команду.")
+        if (conversationUntilMs == 0L) armWakeWord()
         executeCommandWithMicPaused(audioRecord, commandText)
     }
 
@@ -363,6 +387,19 @@ class LocalRussianVoiceRuntime(
             return
         }
         awaitingCommand = true
+        if (conversationUntilMs > System.currentTimeMillis()) {
+            if (commandRecognizer != null) {
+                commandStream = createCommandStream()
+                if (commandStream == null) {
+                    conversationUntilMs = 0L
+                    armWakeWord()
+                    onState("Не удалось продолжить разговор: поток распознавания недоступен.")
+                    return
+                }
+            } else voskCommandRecognizer?.reset()
+            onState("Разговор активен. Слушаю продолжение.")
+            return
+        }
         if (commandRecognizer != null) {
             commandStream = createCommandStream()
             if (commandStream == null) {
@@ -407,6 +444,24 @@ class LocalRussianVoiceRuntime(
             onSpeak(response)
         } finally {
             if (running.get()) runCatching { audioRecord.startRecording() }
+        }
+        if (conversationUntilMs > 0L) conversationUntilMs = System.currentTimeMillis() + conversationWindowMs
+        if (running.get() && conversationUntilMs > System.currentTimeMillis()) {
+            awaitingCommand = true
+            if (commandRecognizer != null) {
+                commandStream = createCommandStream()
+                if (commandStream == null) {
+                    conversationUntilMs = 0L
+                    armWakeWord()
+                    onState("Разговор приостановлен: не удалось открыть распознавание.")
+                } else onState("Слушаю продолжение разговора. Для завершения скажи «заверши разговор».")
+            } else {
+                voskCommandRecognizer?.reset()
+                onState("Слушаю продолжение разговора. Для завершения скажи «заверши разговор».")
+            }
+        } else {
+            conversationUntilMs = 0L
+            armWakeWord()
         }
     }
 
@@ -505,6 +560,6 @@ class LocalRussianVoiceRuntime(
         private const val MIN_VERIFY_SECONDS = 1.35f
         private const val OWNER_THRESHOLD = 0.62f
         private const val WAKE_GRAMMAR = """["твин", "твинь", "twin", "[unk]"]"""
-        private val WAKE_REGEX = Regex("""\b(?:твин(?:и|ь)?|twin)\b""")
+        private val WAKE_REGEX = Regex("""(?<![а-яa-z0-9])(?:твин(?:и|ь)?|twin)(?![а-яa-z0-9])""")
     }
 }
