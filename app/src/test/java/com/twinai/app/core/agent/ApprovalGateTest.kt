@@ -1,0 +1,50 @@
+package com.twinai.app.core.agent
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+class ApprovalGateTest {
+    @Test
+    fun autopilotBypassesApprovalPrompt() {
+        val gate = ApprovalGate()
+        gate.autopilot = true
+        var promptShown = false
+        gate.onPending = { if (it != null) promptShown = true }
+
+        assertTrue(gate.request("device_control", "{\"action\":\"home\"}"))
+        assertFalse(promptShown)
+    }
+
+    @Test
+    fun concurrentRequestsCannotShareOrStealApproval() {
+        val gate = ApprovalGate()
+        val events = ArrayBlockingQueue<Any>(8)
+        gate.onPending = { request -> events.offer(request ?: "closed") }
+        val executor = Executors.newFixedThreadPool(2)
+
+        try {
+            val first = executor.submit<Boolean> { gate.request("open_app", "{\"name\":\"Maps\"}") }
+            assertEquals("open_app", (events.poll(2, TimeUnit.SECONDS) as ApprovalGate.Request).tool)
+
+            val second = executor.submit<Boolean> { gate.request("device_control", "{\"action\":\"home\"}") }
+            assertNull("second prompt must wait until the first decision", events.poll(200, TimeUnit.MILLISECONDS))
+
+            gate.answer(true)
+            assertTrue(first.get(2, TimeUnit.SECONDS))
+            assertEquals("closed", events.poll(2, TimeUnit.SECONDS))
+            assertEquals("device_control", (events.poll(2, TimeUnit.SECONDS) as ApprovalGate.Request).tool)
+
+            gate.answer(false)
+            assertFalse(second.get(2, TimeUnit.SECONDS))
+            assertEquals("closed", events.poll(2, TimeUnit.SECONDS))
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+}
