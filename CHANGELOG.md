@@ -1,4 +1,4 @@
-## Current working branch — voice and agent integration
+## 0.15.0 — voice and agent integration
 - Removed the bundled Irina Piper/VITS speech output and its first-run downloads. Voice replies now use the Russian TTS voice selected in Android system settings.
 - Voice requests that are not handled by explicit built-in shortcuts now enter the existing AgentRunner task executor on the Warehouse; paired Client devices submit voice tasks through the remote task API.
 - Added notification actions to approve or reject agent tool calls initiated from the voice service.
