@@ -64,4 +64,19 @@ class AgentRunnerTest {
         assertTrue(task.error.orEmpty().contains("отклонил"))
         assertEquals(StepStatus.FAILED, task.steps.single().status)
     }
+    @Test
+    fun contextFailureReturnsFailedTaskInsteadOfThrowing() = runBlocking {
+        val runner = AgentRunner(
+            model = ScriptedModel(mutableListOf()),
+            tools = ToolRegistry(emptyList()),
+            gate = ApprovalGate(),
+            context = { error("memory unavailable") }
+        )
+
+        val task = runner.run("Проверь память")
+
+        assertEquals(TaskStatus.FAILED, task.status)
+        assertTrue(task.error.orEmpty().contains("memory unavailable"))
+    }
+
 }
