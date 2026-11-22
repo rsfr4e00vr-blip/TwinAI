@@ -33,6 +33,7 @@ class WarehouseRelayClient private constructor(
     private val executor = Executors.newCachedThreadPool()
     @Volatile private var socket: WebSocket? = null
     @Volatile private var stopped = false
+    @Volatile private var connected = false
 
     private val warehouseId: String
         get() = prefs.getString("warehouse_id", null) ?: UUID.randomUUID().toString().replace("-", "").also {
@@ -50,8 +51,11 @@ class WarehouseRelayClient private constructor(
         connect()
     }
 
+    fun isConnected(): Boolean = connected
+
     fun stop() {
         stopped = true
+        connected = false
         socket?.close(1000, "Warehouse stopped")
         socket = null
         executor.shutdownNow()
@@ -71,6 +75,7 @@ class WarehouseRelayClient private constructor(
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 socket = webSocket
+                connected = true
                 webSocket.send(JSONObject().put("type", "hello").put("protocol", 1).toString())
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -82,6 +87,7 @@ class WarehouseRelayClient private constructor(
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) = Unit
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (socket === webSocket) socket = null
+                connected = false
                 reconnect()
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -185,6 +191,8 @@ class WarehouseRelayClient private constructor(
             context.getSharedPreferences("twinai_warehouse_relay", Context.MODE_PRIVATE)
                 .edit().remove("worker_base").apply()
         }
+
+        fun isConnected(): Boolean = active?.isConnected() == true
 
         fun stopActive() {
             active?.stop()
