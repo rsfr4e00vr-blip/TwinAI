@@ -19,6 +19,9 @@ class ApprovalGateTest {
 
         assertTrue(gate.request("write_file", """{"path":"notes.txt"}"""))
         assertTrue(gate.request("zip_project", "{}"))
+        assertTrue(gate.request("open_app", """{"name":"Maps"}"""))
+        assertTrue(gate.request("device_control", """{"action":"read_screen"}"""))
+        assertTrue(gate.request("device_control", """{"action":"tap","x":100,"y":200}"""))
         assertFalse(promptShown)
     }
 
@@ -34,6 +37,22 @@ class ApprovalGateTest {
                 gate.request("device_control", """{"action":"home"}""")
             }
             assertEquals("device_control", requests.poll(2, TimeUnit.SECONDS)?.tool)
+            gate.answer(true)
+            assertTrue(pending.get(2, TimeUnit.SECONDS))
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun autopilotStillRequiresApprovalForExternalAndDestructiveActions() {
+        val gate = ApprovalGate(initialAutopilot = true)
+        val requests = ArrayBlockingQueue<ApprovalGate.Request>(2)
+        gate.onPending = { request -> if (request != null) requests.offer(request) }
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val pending = executor.submit<Boolean> { gate.request("restore_latest", "{}") }
+            assertEquals("restore_latest", requests.poll(2, TimeUnit.SECONDS)?.tool)
             gate.answer(true)
             assertTrue(pending.get(2, TimeUnit.SECONDS))
         } finally {
