@@ -91,7 +91,7 @@ fun ChatTab(context: Context) {
         engine = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 // Keep the voice selected by Android; TwinAI does not force a named voice.
-                engine?.language = Locale("ru", "RU")
+                engine?.setLanguage(Locale("ru", "RU"))
             }
         }
         tts.value = engine
