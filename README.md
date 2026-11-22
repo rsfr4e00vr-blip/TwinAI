@@ -1,8 +1,8 @@
 # TwinAI — Local-first Android AI Agent
 
-**Current development: 0.14.0 cloud relay (deployment and Android device validation required)**
+**Current development: 0.16.0 safe Autopilot (Android device validation required)**
 
-**Stage 9 · version 0.14.0 (cloud relay)**
+**Stage 10 · version 0.16.0 (voice agent + safe Autopilot)**
 
 Один установленный APK TwinAI поддерживает обе роли: телефон-Склад (Master) хранит и запускает интеллект, память, проекты и инструменты; второй телефон с тем же TwinAI (Client) подключается к нему. Отдельные приложения-компаньоны, Shizuku, ADB или PocketPal не нужны. На обоих телефонах используется одно приложение; сетевое сопряжение выполняется через встроенный экран Devices.
 
@@ -14,7 +14,7 @@
 | Диагностика устройства (батарея, RAM, температура, история) | Готово |
 | Долговременная память + база знаний (txt/md/код) | Готово |
 | Агент с инструментами (файлы, zip, remember, web_fetch, backup…) | Готово |
-| Режим Autopilot (запись файлов без подтверждения) | Готово |
+| Режим Autopilot (без подтверждения для безопасной навигации, чтения экрана, запуска приложений и операций с файлами; чувствительные действия подтверждаются) | Реализовано, CI проверяет |
 | Twin Connect: локальный HTTP + outbound TLS cloud relay (Cloudflare Worker/DO) | Код реализован; Worker нужно развернуть, Android CI и два телефона проверить |
 | Нативный llama.cpp JNI runtime (arm64-v8a) | Добавлен в исходники; сборка проверяется CI |
 | Выбор локальной GGUF-модели на Складе | Qwen2.5 0.5B и Qwen2.5-Coder 1.5B; безопасная загрузка и импорт GGUF |
