@@ -157,10 +157,24 @@ class WarehouseRelayClient private constructor(
             }.clientEndpoint
         }
 
+        fun clientEndpoint(context: Context, workerBase: String): String {
+            val prefs = context.getSharedPreferences("twinai_warehouse_relay", Context.MODE_PRIVATE)
+            val id = prefs.getString("warehouse_id", null) ?: UUID.randomUUID().toString().replace("-", "").also {
+                prefs.edit().putString("warehouse_id", it).apply()
+            }
+            return "${workerBase.trimEnd('/')}/api/$id"
+        }
+
         fun startSaved(context: Context) {
             val base = context.getSharedPreferences("twinai_warehouse_relay", Context.MODE_PRIVATE)
                 .getString("worker_base", null) ?: return
             if (base.isNotBlank()) start(context, base)
+        }
+
+        fun disable(context: Context) {
+            stopActive()
+            context.getSharedPreferences("twinai_warehouse_relay", Context.MODE_PRIVATE)
+                .edit().remove("worker_base").apply()
         }
 
         fun stopActive() {
