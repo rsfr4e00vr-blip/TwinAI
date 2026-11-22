@@ -117,8 +117,17 @@ class HubVoiceService : Service() {
             }.getOrElse { "Не удалось изменить таймаут: ${it.message}" }
         }
 
-        if (normalized.startsWith("скорость анимации") || normalized.startsWith("анимация ")) {
-            return "Изменение системной скорости анимации требует привилегированного доступа ADB/Shizuku или root. Встроенный TwinAI его не запрашивает."
+        val animationMatch = Regex("""(?:скорость анимации|анимация)\\s+(0(?:[.,]\\d+)?|[1-5](?:[.,]\\d+)?)""").find(normalized)
+        if (animationMatch != null) {
+            val scale = animationMatch.groupValues[1].replace(',', '.').toFloatOrNull()
+                ?: return "Назови скорость от 0 до 5, например: скорость анимации 0.5."
+            if (!NativeDeviceController.canWriteSecureSettings(this)) {
+                return "Эта команда заработает после установки TwinAI как системного приложения в прошивке TwinAI OS. В обычном Android такой доступ запрещён."
+            }
+            return runCatching {
+                NativeDeviceController.setAnimationScale(this, scale)
+                "Системная скорость анимации установлена: $scale."
+            }.getOrElse { "Не удалось изменить скорость анимации: ${it.message}" }
         }
         if (normalized.startsWith("останови приложение ")) {
             return "Android запрещает обычному приложению принудительно останавливать другие приложения. Открой настройки приложения или меню последних приложений."
