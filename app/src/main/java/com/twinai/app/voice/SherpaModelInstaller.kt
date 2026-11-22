@@ -124,6 +124,7 @@ class SherpaModelInstaller(context: Context) {
         }
     }
 
+    private fun md5(file: File) = digest(file, "MD5")
     private fun sha256(file: File) = digest(file, "SHA-256")
     private fun digest(file: File, algorithm: String): String {
         val digest = java.security.MessageDigest.getInstance(algorithm)
