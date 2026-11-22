@@ -54,6 +54,8 @@ fun HubTab() {
     }
     val allReady = micGranted && notificationsGranted && accessibilityGranted && batteryExempt
     val nativeWriteAccess = remember(permissionRefresh) { NativeDeviceController.canModifySettings(context) }
+    val privilegedControls = remember(permissionRefresh) { NativeDeviceController.canWriteSecureSettings(context) }
+    var animationScale by remember { mutableFloatStateOf(1f) }
     var nativeBrightness by remember { mutableFloatStateOf(128f) }
     var nativeTimeout by remember { mutableFloatStateOf(60_000f) }
     var nativeResult by remember { mutableStateOf("") }
@@ -167,6 +169,23 @@ fun HubTab() {
             }, modifier = Modifier.fillMaxWidth()) { Text("Применить таймер экрана") }
         }
         if (nativeResult.isNotBlank()) Text(nativeResult, style = MaterialTheme.typography.bodySmall)
+
+        if (privilegedControls) {
+            Text("Системная скорость анимации: $animationScale")
+            Slider(value = animationScale, onValueChange = { animationScale = it }, valueRange = 0f..2f)
+            OutlinedButton(onClick = {
+                runCatching {
+                    NativeDeviceController.setAnimationScale(context, animationScale)
+                    nativeResult = "Скорость всех системных анимаций изменена."
+                }.onFailure { nativeResult = it.message ?: "Не удалось изменить анимацию" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Применить скорость анимации") }
+        } else {
+            Text(
+                "Системная скорость анимации станет доступна после установки TwinAI как привилегированного системного приложения в TwinAI OS.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         Divider()
         Text("Управление телефоном без дополнительных приложений", style = MaterialTheme.typography.titleMedium)
