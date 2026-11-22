@@ -32,7 +32,7 @@ class TwinCore private constructor(private val appContext: Context) {
     private val conversationId = prefs.getString("active_conversation_id", null)
         ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("active_conversation_id", it).apply() }
     val journal = TaskQueueStore(appContext)
-    val gate = ApprovalGate()
+    val gate = ApprovalGate(prefs.getBoolean("autopilot", false))
     private val sandbox = Sandbox(store.projects)
     val knowledge = com.twinai.app.core.memory.KnowledgeBase(store.knowledge)
     private val backups = com.twinai.app.core.memory.BackupManager(store.memory.parentFile!!)
