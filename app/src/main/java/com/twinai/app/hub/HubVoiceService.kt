@@ -226,8 +226,8 @@ class HubVoiceService : Service() {
                 this, 4, Intent(this, HubVoiceService::class.java).setAction(ACTION_DENY),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(android.R.drawable.checkbox_on_background, "Разрешить", approveIntent)
-                .addAction(android.R.drawable.ic_delete, "Отклонить", denyIntent)
+            builder.addAction(android.R.drawable.ic_menu_view, "Разрешить", approveIntent)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Отклонить", denyIntent)
         }
         return builder.build()
     }
