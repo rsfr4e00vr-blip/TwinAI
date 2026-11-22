@@ -39,19 +39,19 @@ class AgentJsonTest {
     }
     @Test
     fun parsesJsonAfterShortModelPreamble() {
-        val action = AgentJson.parse("Вот команда:\\n{\"final\":\"Ответ\"}")
+        val action = AgentJson.parse("Вот команда: \\n{\\\"final\\\":\\\"Ответ\\\"}")
         assertEquals(AgentAction.Final("Ответ"), action)
     }
 
     @Test
     fun rejectsArgumentsThatAreNotJsonObjects() {
-        val action = AgentJson.parse("""{\"tool\":\"open_app\",\"args\":\"not-an-object\"}""")
+        val action = AgentJson.parse("""{"tool":"open_app","args":"not-an-object"}""")
         assertTrue(action is AgentAction.Invalid)
     }
 
     @Test
     fun rejectsNonStringToolName() {
-        val action = AgentJson.parse("""{\"tool\":42,\"args\":{}}""")
+        val action = AgentJson.parse("""{"tool":42,"args":{}}""")
         assertTrue(action is AgentAction.Invalid)
     }
 }
