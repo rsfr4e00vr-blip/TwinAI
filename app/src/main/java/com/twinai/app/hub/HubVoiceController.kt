@@ -6,23 +6,19 @@ import android.content.pm.PackageManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.twinai.app.voice.LocalRussianVoiceRuntime
-import com.twinai.app.voice.PiperVoiceEngine
-import com.twinai.app.voice.SherpaModelInstaller
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Owns the offline voice pipeline. Android SpeechRecognizer is not used for wake-word input. */
+/** Owns the offline recognition pipeline and uses the Android-selected Russian TTS voice. */
 class HubVoiceController(
     context: Context,
     private val onCommand: (String) -> String,
     private val onState: (String) -> Unit
 ) {
     private val app = context.applicationContext
-    private val installer = SherpaModelInstaller(app)
-    private val piper = PiperVoiceEngine(app)
-    private var fallbackTts: TextToSpeech? = null
+    @Volatile private var fallbackTts: TextToSpeech? = null
     private val runtime = LocalRussianVoiceRuntime(
         app,
         onCommand = onCommand,
@@ -32,24 +28,21 @@ class HubVoiceController(
 
     init {
         fallbackTts = TextToSpeech(app) { status ->
-            if (status == TextToSpeech.SUCCESS) fallbackTts?.language = Locale("ru", "RU")
+            if (status == TextToSpeech.SUCCESS) {
+                fallbackTts?.language = Locale("ru", "RU")
+                onState("Системный русский голос Android готов")
+            } else {
+                onState("Системный синтез речи Android недоступен")
+            }
         }
     }
 
     fun speak(text: String) {
-        if (installer.isReady()) {
-            runCatching { piper.speak(text) }.onFailure {
-                onState("Irina ONNX временно недоступна: ${it.message ?: "ошибка синтеза"}. Использую системный голос.")
-                speakFallbackBlocking(text)
-            }
-        } else speakFallbackBlocking(text)
-    }
-
-    /** Wait until Android TTS has actually finished so the open microphone cannot hear its own reply. */
-    private fun speakFallbackBlocking(text: String) {
         val tts = fallbackTts ?: return
+        val clean = text.trim().take(2500)
+        if (clean.isEmpty()) return
         val latch = CountDownLatch(1)
-        val utteranceId = "twinai-fallback-${UUID.randomUUID()}"
+        val utteranceId = "twinai-system-${UUID.randomUUID()}"
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) = Unit
             override fun onDone(id: String?) { if (id == utteranceId) latch.countDown() }
@@ -57,7 +50,7 @@ class HubVoiceController(
             override fun onError(id: String?) { if (id == utteranceId) latch.countDown() }
             override fun onError(id: String?, errorCode: Int) { if (id == utteranceId) latch.countDown() }
         })
-        val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        val result = tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (result == TextToSpeech.SUCCESS) runCatching { latch.await(30, TimeUnit.SECONDS) }
     }
 
@@ -68,7 +61,6 @@ class HubVoiceController(
 
     fun destroy() {
         runtime.stop()
-        piper.close()
         fallbackTts?.stop()
         fallbackTts?.shutdown()
         fallbackTts = null

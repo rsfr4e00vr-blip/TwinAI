@@ -1,3 +1,9 @@
+## 0.15.0 — voice and agent integration
+- Removed the bundled Irina Piper/VITS speech output and its first-run downloads. Voice replies now use the Russian TTS voice selected in Android system settings.
+- Voice requests that are not handled by explicit built-in shortcuts now enter the existing AgentRunner task executor on the Warehouse; paired Client devices submit voice tasks through the remote task API.
+- Added notification actions to approve or reject agent tool calls initiated from the voice service.
+- Agent instructions now require reading the current screen before multi-step UI actions and verifying the screen after each action. Android build and physical-device verification are still pending.
+
 ## 0.14.0 — Cloud relay (deployment and device validation pending)
 - Added a Cloudflare Worker + Durable Object relay that forwards HTTPS requests to an outbound WSS connection from the Warehouse phone. No public IP or inbound port forwarding is required.
 - Added Android Warehouse tunnel client with reconnect, random per-Warehouse ID/key, local API forwarding, and Client endpoint display/copy UI.

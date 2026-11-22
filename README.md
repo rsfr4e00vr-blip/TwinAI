@@ -91,7 +91,9 @@ TwinAI/
 A Python 3.10+ command-line controller is included in `pc_master/`. It can pair with the Warehouse, chat, inspect history/projects, teach skills and submit tasks. It stores only the Warehouse endpoint and access token. See `pc_master/README.md`.
 
 
-## TwinAI 0.7.0 — Offline voice and editable learning
+## TwinAI 0.7.0 — Offline voice and editable learning (historical)
+
+This section documents the original 0.7.0 implementation. In the current 0.15.0 line, Piper/VITS Irina speech output has been removed; voice replies use the Russian voice selected in Android system settings. Voice requests can use the AgentRunner task executor, with explicit approval for actions that require it.
 
 The development branch adds the Sherpa-ONNX Android runtime, Russian Piper/VITS Irina speech output, local Vosk grammar-constrained wake detection plus Sherpa T-one streaming Russian command recognition, a «Твин» activation gate, three-sample speaker enrollment and encrypted owner-embedding storage using Android Keystore. Models are downloaded to private app storage on first launch; microphone audio is processed locally by this voice pipeline.
 

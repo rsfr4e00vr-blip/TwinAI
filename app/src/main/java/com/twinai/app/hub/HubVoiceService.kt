@@ -13,15 +13,24 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.twinai.app.MainActivity
 import com.twinai.app.core.TwinCore
+import com.twinai.app.core.agent.ApprovalGate
+import com.twinai.app.core.agent.TaskStatus
 import com.twinai.app.connect.client.MasterClient
 
 class HubVoiceService : Service() {
     private var controller: HubVoiceController? = null
+    @Volatile private var approvalRequest: ApprovalGate.Request? = null
+    private val approvalListener: (ApprovalGate.Request?) -> Unit = { request ->
+        approvalRequest = request
+        val status = if (request == null) "Подтверждение завершено" else "Нужно разрешить действие: ${request.tool}"
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(status))
+    }
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         startInForeground()
+        TwinCore.get(this).gate.addPendingListener(approvalListener)
         controller = HubVoiceController(this, ::handleCommand) { state ->
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
         }
@@ -39,6 +48,16 @@ class HubVoiceService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_ENROLL_OWNER -> controller?.enrollOwner()
+            ACTION_APPROVE -> {
+                TwinCore.get(this).gate.answer(true)
+                approvalRequest = null
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification("Действие разрешено"))
+            }
+            ACTION_DENY -> {
+                TwinCore.get(this).gate.answer(false)
+                approvalRequest = null
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification("Действие отклонено"))
+            }
         }
         // Keep the foreground listener eligible for system restart after process reclamation.
         // A deliberate user stop still returns START_NOT_STICKY above.
@@ -91,12 +110,20 @@ class HubVoiceService : Service() {
                 if (!warehouse.paired) {
                     "Мастер не привязан к Складу. Открой Twin Connect и заверши привязку."
                 } else {
-                    warehouse.chat(phrase) {}
+                    warehouse.task(phrase)
                 }
             }.getOrElse { "Не удалось передать запрос на Склад: ${it.message ?: "нет соединения"}" }
         }
-        return runCatching { core.chat(phrase) }
-            .getOrElse { "Не смогла обработать запрос: ${it.message ?: "ошибка"}" }
+        return runCatching {
+            val task = core.runTask(phrase) { event ->
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(event))
+            }
+            if (task.status == TaskStatus.SUCCEEDED) {
+                task.finalSummary?.takeIf { it.isNotBlank() } ?: "Задача выполнена, но агент не вернул итоговый ответ."
+            } else {
+                "Задача не выполнена: ${task.error ?: task.status.name}"
+            }
+        }.getOrElse { "Не удалось выполнить голосовую задачу: ${it.message ?: "ошибка"}" }
     }
 
     private fun directDeviceCommand(phrase: String): String? {
@@ -182,7 +209,7 @@ class HubVoiceService : Service() {
             this, 2, Intent(this, HubVoiceService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("TwinAI активен")
             .setContentText(state.ifBlank { "Готов слушать команды" })
@@ -190,7 +217,19 @@ class HubVoiceService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(android.R.drawable.ic_media_pause, "Остановить", stopIntent)
-            .build()
+        if (approvalRequest != null) {
+            val approveIntent = PendingIntent.getService(
+                this, 3, Intent(this, HubVoiceService::class.java).setAction(ACTION_APPROVE),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val denyIntent = PendingIntent.getService(
+                this, 4, Intent(this, HubVoiceService::class.java).setAction(ACTION_DENY),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_menu_view, "Разрешить", approveIntent)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Отклонить", denyIntent)
+        }
+        return builder.build()
     }
 
     private fun startInForeground() {
@@ -205,12 +244,15 @@ class HubVoiceService : Service() {
     override fun onDestroy() {
         controller?.destroy()
         controller = null
+        TwinCore.get(this).gate.removePendingListener(approvalListener)
         super.onDestroy()
     }
 
     companion object {
         const val ACTION_STOP = "com.twinai.app.hub.STOP_VOICE"
         const val ACTION_ENROLL_OWNER = "com.twinai.app.hub.ENROLL_OWNER"
+        const val ACTION_APPROVE = "com.twinai.app.hub.APPROVE"
+        const val ACTION_DENY = "com.twinai.app.hub.DENY"
         private const val CHANNEL_ID = "twinai_voice"
         private const val NOTIFICATION_ID = 7312
     }

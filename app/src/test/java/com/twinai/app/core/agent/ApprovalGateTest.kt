@@ -47,4 +47,20 @@ class ApprovalGateTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun pendingListenersReceiveRequestsAndCanApproveThem() {
+        val gate = ApprovalGate()
+        val events = ArrayBlockingQueue<String>(4)
+        val listener: (ApprovalGate.Request?) -> Unit = { request ->
+            events.offer(if (request == null) "closed" else "pending:${request.tool}")
+            if (request != null) gate.answer(true)
+        }
+        gate.addPendingListener(listener)
+
+        assertTrue(gate.request("open_app", "{\"name\":\"Maps\"}"))
+        assertEquals("pending:open_app", events.poll(2, TimeUnit.SECONDS))
+        assertEquals("closed", events.poll(2, TimeUnit.SECONDS))
+        gate.removePendingListener(listener)
+    }
 }

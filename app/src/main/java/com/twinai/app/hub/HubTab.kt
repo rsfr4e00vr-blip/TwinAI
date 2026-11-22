@@ -27,7 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 fun HubTab() {
     val context = LocalContext.current
     var active by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Голосовая помощница выключена") }
+    var status by remember { mutableStateOf("Голосовой модуль выключен") }
     var permissionRefresh by remember { mutableIntStateOf(0) }
     var enrollAfterPermission by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -91,7 +91,7 @@ fun HubTab() {
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("TWINAI HUB", style = MaterialTheme.typography.titleLarge)
-        Text("Голосовая помощница TwinAI", style = MaterialTheme.typography.titleMedium)
+        Text("Голосовой модуль TwinAI", style = MaterialTheme.typography.titleMedium)
         Text(status, color = MaterialTheme.colorScheme.primary)
         Button(onClick = {
             if (active) {
@@ -208,7 +208,7 @@ fun HubTab() {
         }, modifier = Modifier.fillMaxWidth()) { Text("Записать мой голос · 3 образца") }
 
         Text("Скажи «Твин, открой YouTube» одной фразой или отдельно «Твин», затем команду: «назад», «домой», «уведомления», «быстрые настройки», «громче», «введи текст», «прочитай экран» или задай вопрос нейросети. Яркость и таймер экрана меняются встроенными средствами Android. Команды выполняются после локальной проверки голоса владельца; защищённые системные операции могут быть ограничены Android.")
-        Text("Irina ONNX, русское распознавание и проверка голоса работают локально после первой загрузки моделей. Голосовой профиль хранится в зашифрованном виде в Android Keystore.")
+        Text("Распознавание русской речи и проверка голоса работают локально после первой загрузки моделей. Для озвучивания ответов используется выбранный в Android системный голос. Голосовой профиль хранится в зашифрованном виде в Android Keystore.")
         Divider()
         Text("Приложения на телефоне · нажми для запуска")
         LazyColumn(modifier = Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
