@@ -45,7 +45,7 @@ class TwinCore private constructor(private val appContext: Context) {
         ListFilesTool(sandbox), ReadFileTool(sandbox), WriteFileTool(sandbox), ZipProjectTool(sandbox),
         RememberTool(memory), RecallTool(memory), DeviceStatusTool(appContext),
         SaveKnowledgeTool(knowledge), SearchKnowledgeTool(knowledge), WebFetchTool(), BackupTool(backups),
-        RestoreTool(backups), BatteryAdviceTool(appContext), OpenAppTool(appContext), DeviceControlTool(appContext),
+        RestoreTool(backups), BatteryAdviceTool(appContext), ListAppsTool(appContext), OpenAppTool(appContext), DeviceControlTool(appContext),
         SystemActionTool(appContext), TeachSkillTool(skills), LearnFactTool(profile), videoTool,
         TrainingImportTool(appContext) { name, text -> knowledge.save(name, text) },
     ))
