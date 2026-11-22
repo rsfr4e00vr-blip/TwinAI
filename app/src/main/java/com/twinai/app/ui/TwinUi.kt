@@ -462,6 +462,9 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
     var code by remember { mutableStateOf("") }
     var discoveryStatus by remember { mutableStateOf("Можно подключиться локально по Wi-Fi или через облачный адрес https://...workers.dev/api/ID. Облачный адрес работает через мобильный интернет, hotspot и Wi-Fi.") }
     var paired by remember { mutableStateOf(client.paired) }
+    var connectionStatus by remember {
+        mutableStateOf(if (client.paired) "Привязка сохранена · проверяю доступность Склада…" else "Не привязано")
+    }
     val discovery = remember { WarehouseDiscovery(context) }
     val startDiscovery = {
         discoveryStatus = "Ищу TwinAI Warehouse в локальной Wi-Fi-сети…"
@@ -482,6 +485,30 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
         }
     }
     DisposableEffect(discovery) { onDispose { discovery.stop() } }
+    LaunchedEffect(paired, host) {
+        if (paired) {
+            if (host.trim().trimEnd('/') != client.host.trim().trimEnd('/')) {
+                connectionStatus = "Адрес изменён. Для безопасности проверь адрес и привяжи Мастер заново."
+            } else {
+                while (paired) {
+                    val result = withContext(Dispatchers.IO) { runCatching { client.status() } }
+                    connectionStatus = result.fold(
+                        { status ->
+                            val model = status.optString("model", "модель неизвестна")
+                            val ready = if (status.optBoolean("modelReady")) "готова" else "не загружена"
+                            "● Склад на связи · ИИ: $model · $ready · проверено сейчас"
+                        },
+                        { error -> "○ Нет связи со Складом: ${error.message ?: "ошибка сети"}" }
+                    )
+                    paired = client.paired
+                    delay(10_000)
+                }
+            }
+        } else {
+            connectionStatus = "Не привязано"
+        }
+    }
+    Text(connectionStatus, color = if (connectionStatus.startsWith("●")) accent else muted, style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(value = host, onValueChange = { host = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("IP, VPN-IP или HTTPS-адрес Склада") }, placeholder = { Text("192.168.1.10 или https://...workers.dev/api/ID") })
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { startDiscovery() }) { Text("Найти Склад автоматически в Wi-Fi") }
     Text(discoveryStatus, color = muted, style = MaterialTheme.typography.bodySmall)
