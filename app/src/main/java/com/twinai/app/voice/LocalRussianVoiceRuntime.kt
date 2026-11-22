@@ -354,6 +354,7 @@ class LocalRussianVoiceRuntime(
         }
         val enrolled = identity.load()
         if (enrolled == null || cosine(enrolled, embedding) < OWNER_THRESHOLD) {
+            conversationUntilMs = 0L
             armWakeWord()
             onState("Голос не совпал с зарегистрированным владельцем. Команда не выполнена.")
             return
