@@ -11,7 +11,7 @@ class AgentJsonTest {
         assertTrue(action is AgentAction.Call)
         action as AgentAction.Call
         assertEquals("open_app", action.tool)
-        assertEquals("Maps", org.json.JSONObject(action.args).optString("name"))
+        assertEquals("""{"name":"Maps"}""", action.args)
     }
 
     @Test
