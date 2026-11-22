@@ -12,6 +12,26 @@ import org.json.JSONObject
 
 private fun jsonArgs(input: String): JSONObject = runCatching { JSONObject(input) }.getOrElse { JSONObject() }
 
+
+class ListAppsTool(private val context: Context) : AgentTool {
+    override val name = "list_apps"
+    override val description = """list_apps {} — показать установленные приложения, которые можно открыть на телефоне (только чтение, без подтверждения)"""
+    override val requiresApproval = false
+
+    override suspend fun execute(input: String): ToolResult = runCatching {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val activities = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        val apps = activities
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+            .take(100)
+        if (apps.isEmpty()) ToolResult(false, "Не удалось получить список запускаемых приложений")
+        else ToolResult(true, apps.joinToString("\\n") { (pkg, label) -> "$label ($pkg)" })
+    }.getOrElse { ToolResult(false, "Не удалось получить список приложений: ${it.message}") }
+}
+
 class OpenAppTool(private val context: Context) : AgentTool {
     override val name = "open_app"
     override val description = """open_app {"name":"Telegram"} — открыть установленное приложение по названию (нужно подтверждение)"""
