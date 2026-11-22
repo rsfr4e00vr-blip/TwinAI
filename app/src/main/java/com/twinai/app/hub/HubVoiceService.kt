@@ -117,7 +117,7 @@ class HubVoiceService : Service() {
             }.getOrElse { "Не удалось изменить таймаут: ${it.message}" }
         }
 
-        val animationMatch = Regex("""(?:скорость анимации|анимация)\\s+(0(?:[.,]\\d+)?|[1-5](?:[.,]\\d+)?)""").find(normalized)
+        val animationMatch = Regex("""(?:скорость анимации|анимация)\s+(0(?:[.,]\d+)?|[1-5](?:[.,]\d+)?)""").find(normalized)
         if (animationMatch != null) {
             val scale = animationMatch.groupValues[1].replace(',', '.').toFloatOrNull()
                 ?: return "Назови скорость от 0 до 5, например: скорость анимации 0.5."
