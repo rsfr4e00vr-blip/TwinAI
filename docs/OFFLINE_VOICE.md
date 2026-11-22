@@ -31,8 +31,6 @@ The Vosk Russian archive is about 45 MB and the T-one command model about 138 MB
 ## Upstream references
 
 - Sherpa-ONNX Android/JitPack setup (v1.13.5): https://k2-fsa.github.io/sherpa/onnx/java-api/android.html
-- Sherpa-ONNX pretrained ASR/TTS/speaker models: https://k2-fsa.github.io/sherpa/onnx/pretrained_models/index.html
-- Sherpa-ONNX TTS model package: https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
 - Vosk Android runtime: https://alphacephei.com/vosk/install
 - Official Russian Vosk model: https://alphacephei.com/vosk/models
 - Sherpa-ONNX speaker model and official checksum manifest: https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models
