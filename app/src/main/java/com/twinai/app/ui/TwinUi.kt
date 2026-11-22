@@ -242,6 +242,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     var installed by remember { mutableStateOf(ModelDownloader.isDownloaded(context, selectedId)) }
     var downloadBusy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var serverStatus by remember { mutableStateOf("") }
     var relayUrl by remember { mutableStateOf(WarehouseRelayClient.savedBase(context)) }
     var relayClientAddress by remember { mutableStateOf(if (relayUrl.isNotBlank()) WarehouseRelayClient.clientEndpoint(context, relayUrl) else "") }
     var relayConnected by remember { mutableStateOf(WarehouseRelayClient.isConnected()) }
@@ -258,6 +259,15 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
             MasterServer.current?.let { server ->
                 code = server.pairingCode
                 serverAddress = MasterServer.localIp()?.let { "$it:${server.port}" } ?: "Адрес пока не определён"
+                serverStatus = when {
+                    server.running -> "● Склад работает на порту ${server.port}"
+                    server.isStarting -> "Склад запускается…"
+                    server.startupError != null -> server.startupError!!
+                    else -> "Склад остановлен"
+                }
+            } ?: run {
+                code = null
+                serverStatus = ""
             }
             if (!installed && !downloadBusy) {
                 val check = withContext(Dispatchers.IO) {
@@ -379,9 +389,13 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         Text("Добавить документ в базу знаний (txt, md, код)")
     }
     Button(modifier = Modifier.fillMaxWidth(), onClick = {
+        serverStatus = "Склад запускается…"
         context.startForegroundService(Intent(context, MasterService::class.java))
-        say("Запускаю Склад. Код привязки появится автоматически.")
+        say("Запускаю Склад. Покажу результат запуска здесь и в уведомлении.")
     }) { Text("Запустить Склад и создать код автоматически") }
+    if (serverStatus.isNotBlank()) {
+        Text(serverStatus, color = if (serverStatus.startsWith("●")) accent else muted, style = MaterialTheme.typography.bodySmall)
+    }
     Divider(color = Color(0xFF40515F))
     Text("Облачное подключение TwinAI", color = accent, fontWeight = FontWeight.Bold)
     Text("Разверни Worker из папки cloud-relay в своём Cloudflare-аккаунте. После этого телефоны смогут соединяться через интернет без белого IP и проброса портов.", color = muted, style = MaterialTheme.typography.bodySmall)
