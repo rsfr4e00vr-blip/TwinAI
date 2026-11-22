@@ -46,3 +46,11 @@ The Client only sends an item identifier or index. The Warehouse remains the sou
 - When an unpaired Client opens the connection panel, it automatically searches for the Warehouse over Android NSD/mDNS on the same Wi-Fi network. The manual search button remains available.
 - If no server is found after the discovery window, the UI tells the user to check that both phones are on the same Wi-Fi.
 - After pairing, the Client stores its endpoint and token locally. Re-pairing is required if the Warehouse revokes that token.
+
+
+## Multiple network paths (0.13.0)
+- Client endpoint accepts a LAN IPv4 address, VPN/private-network IP, DNS hostname, or a full `http://` / `https://` URL.
+- Automatic NSD/mDNS discovery remains a convenience for the same local Wi-Fi/LAN only; it is not expected to cross mobile networks or the public internet.
+- A paired Client can use the same Warehouse over Wi-Fi, mobile data (4G/5G), a phone hotspot, or a VPN, provided the selected endpoint is routable from the Client.
+- For public-internet access, deploy a TLS-terminating HTTPS reverse proxy/gateway in front of the Warehouse, or use a private VPN such as a trusted mesh VPN. Do not expose the current plain-HTTP Warehouse port directly to the public internet.
+- The app does not provision a cloud relay or VPN automatically. A relay service, TLS gateway, or VPN network must exist and be configured separately. The pairing code remains short-lived and the bearer token authenticates paired requests.
