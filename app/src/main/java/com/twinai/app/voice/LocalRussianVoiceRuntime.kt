@@ -67,7 +67,27 @@ class LocalRussianVoiceRuntime(
         onState("Подготовка записи голоса владельца…")
     }
 
+    /**
+     * Keep the listener alive after recoverable microphone/model failures.
+     * Android can invalidate AudioRecord without killing the foreground service.
+     */
     private fun runLoop() {
+        var failures = 0
+        while (running.get()) {
+            runLoopSession()
+            if (!running.get()) break
+            failures = (failures + 1).coerceAtMost(6)
+            val waitMs = (1_000L shl (failures - 1)).coerceAtMost(30_000L)
+            onState("Голосовой движок временно остановился. Повторный запуск через ${waitMs / 1000} с…")
+            try {
+                Thread.sleep(waitMs)
+            } catch (_: InterruptedException) {
+                if (!running.get()) break
+            }
+        }
+    }
+
+    private fun runLoopSession() {
         var activeRecorder: AudioRecord? = null
         var wakeLock: PowerManager.WakeLock? = null
         try {
@@ -186,12 +206,12 @@ class LocalRussianVoiceRuntime(
         } catch (error: Throwable) {
             if (running.get()) onState("Ошибка локального голоса: ${error.message ?: error.javaClass.simpleName}")
         } finally {
-            running.set(false)
             runCatching { activeRecorder?.stop() }
             activeRecorder?.release()
             runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
             wakeLock = null
             recorder = null
+            awaitingCommand = false
             releaseCommandStream()
             runCatching { commandRecognizer?.release() }; commandRecognizer = null
             runCatching { voskRecognizer?.close() }; voskRecognizer = null

@@ -39,7 +39,9 @@ class HubVoiceService : Service() {
             }
             ACTION_ENROLL_OWNER -> controller?.enrollOwner()
         }
-        return START_NOT_STICKY
+        // Keep the foreground listener eligible for system restart after process reclamation.
+        // A deliberate user stop still returns START_NOT_STICKY above.
+        return START_STICKY
     }
 
     private fun handleCommand(phrase: String): String {
