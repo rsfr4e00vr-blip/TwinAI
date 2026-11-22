@@ -65,7 +65,8 @@ class WarehouseRelayClient private constructor(
             else -> return
         }
         val request = Request.Builder()
-            .url("$wsBase/connect/$warehouseId?key=$relayKey")
+            .url("$wsBase/connect/$warehouseId")
+            .header("X-TwinAI-Relay-Key", relayKey)
             .build()
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
