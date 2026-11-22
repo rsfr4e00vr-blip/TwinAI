@@ -39,3 +39,10 @@ The paired Client can now list and manage the Warehouse's:
 - user profile: GET /v1/profile, POST /v1/profile/delete_fact, POST /v1/profile/clear_facts, POST /v1/profile/clear_identity
 
 The Client only sends an item identifier or index. The Warehouse remains the source of truth and performs the mutation locally. API version is reported through GET /v1/status.
+
+## Easier first-time connection (0.13.0)
+- Start the Warehouse foreground service. It generates a short-lived six-digit pairing code automatically.
+- The Warehouse screen shows its LAN address and current code and can copy both together.
+- When an unpaired Client opens the connection panel, it automatically searches for the Warehouse over Android NSD/mDNS on the same Wi-Fi network. The manual search button remains available.
+- If no server is found after the discovery window, the UI tells the user to check that both phones are on the same Wi-Fi.
+- After pairing, the Client stores its endpoint and token locally. Re-pairing is required if the Warehouse revokes that token.
