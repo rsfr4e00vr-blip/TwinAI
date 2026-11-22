@@ -14,26 +14,36 @@ sealed class AgentAction {
 
 object AgentJson {
     fun parse(raw: String): AgentAction {
-        val normalized = raw.trim()
-            .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("\\s*```$"), "")
-            .trim()
-        val obj = runCatching { JSONObject(normalized) }.getOrNull()
-            ?: return AgentAction.Invalid("Модель вернула ответ не в формате JSON.")
+        val trimmed = raw.trim()
+        val start = trimmed.indexOf('{')
+        val end = trimmed.lastIndexOf('}')
+        if (start < 0 || end <= start) {
+            return AgentAction.Invalid("Модель вернула ответ не в формате JSON.")
+        }
+        val jsonText = trimmed.substring(start, end + 1)
+        val obj = runCatching { JSONObject(jsonText) }.getOrNull()
+            ?: return AgentAction.Invalid("Модель вернула повреждённый JSON.")
         val hasTool = obj.has("tool")
         val hasFinal = obj.has("final")
         if (hasTool == hasFinal) {
             return AgentAction.Invalid("JSON должен содержать ровно одно поле: tool или final.")
         }
         if (hasTool) {
-            val name = obj.optString("tool").trim()
+            val name = obj.opt("tool") as? String
+                ?: return AgentAction.Invalid("Имя инструмента должно быть строкой.")
             if (name.isBlank()) return AgentAction.Invalid("Модель не указала имя инструмента.")
-            val args = obj.optJSONObject("args")?.toString() ?: "{}"
-            return AgentAction.Call(name, args)
+            val args = if (!obj.has("args")) {
+                "{}"
+            } else {
+                (obj.opt("args") as? JSONObject)?.toString()
+                    ?: return AgentAction.Invalid("Аргументы инструмента должны быть JSON-объектом.")
+            }
+            return AgentAction.Call(name.trim(), args)
         }
-        val finalText = obj.optString("final").trim()
+        val finalText = obj.opt("final") as? String
+            ?: return AgentAction.Invalid("Финальный ответ должен быть строкой.")
         if (finalText.isBlank()) return AgentAction.Invalid("Модель вернула пустой итоговый ответ.")
-        return AgentAction.Final(finalText)
+        return AgentAction.Final(finalText.trim())
     }
 }
 
