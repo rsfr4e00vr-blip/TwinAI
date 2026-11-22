@@ -37,7 +37,7 @@ class ApprovalGateTest {
     }
 
     @Test
-    fun autopilotStillRequiresApprovalForDeviceControl() {
+    fun autopilotStillRequiresApprovalForScreenMutations() {
         val gate = ApprovalGate(initialAutopilot = true)
         val requests = ArrayBlockingQueue<ApprovalGate.Request>(1)
         gate.onPending = { request -> if (request != null) requests.offer(request) }
@@ -57,19 +57,23 @@ class ApprovalGateTest {
     @Test
     fun autopilotStillRequiresApprovalForExternalAndDestructiveActions() {
         val gate = ApprovalGate(initialAutopilot = true)
-        val requests = ArrayBlockingQueue<ApprovalGate.Request>(1)
+        val requests = ArrayBlockingQueue<ApprovalGate.Request>(2)
         gate.onPending = { request -> if (request != null) requests.offer(request) }
         val executor = Executors.newSingleThreadExecutor()
         try {
-            val pending = executor.submit<Boolean> { gate.request("restore_latest", "{}") }
+            val restore = executor.submit<Boolean> { gate.request("restore_latest", "{}") }
             assertEquals("restore_latest", requests.poll(2, TimeUnit.SECONDS)?.tool)
             gate.answer(true)
-            assertTrue(pending.get(2, TimeUnit.SECONDS))
+            assertTrue(restore.get(2, TimeUnit.SECONDS))
+
+            val web = executor.submit<Boolean> { gate.request("web_fetch", """{"url":"https://example.com"}""") }
+            assertEquals("web_fetch", requests.poll(2, TimeUnit.SECONDS)?.tool)
+            gate.answer(true)
+            assertTrue(web.get(2, TimeUnit.SECONDS))
         } finally {
             executor.shutdownNow()
         }
     }
-
     @Test
     fun concurrentRequestsCannotShareOrStealApproval() {
         val gate = ApprovalGate(initialAutopilot = true)
