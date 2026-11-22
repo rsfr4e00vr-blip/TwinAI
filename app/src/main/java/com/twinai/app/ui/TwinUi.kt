@@ -417,7 +417,15 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
             ui { discoveryStatus = "Найден $name · $address:$foundPort" }
         }, onError = { error -> ui { discoveryStatus = error } })
     }
-    LaunchedEffect(discovery) { startDiscovery() }
+    LaunchedEffect(discovery, paired) {
+        if (!paired) {
+            startDiscovery()
+            delay(7000)
+            if (discoveryStatus == "Ищу TwinAI Warehouse в локальной сети…") {
+                discoveryStatus = "Склад не найден. Проверь, что оба телефона подключены к одной Wi-Fi-сети."
+            }
+        }
+    }
     DisposableEffect(discovery) { onDispose { discovery.stop() } }
     OutlinedTextField(value = host, onValueChange = { host = it }, modifier = Modifier.fillMaxWidth(), label = { Text("IP или имя телефона-Склада") })
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { startDiscovery() }) { Text("Найти Склад автоматически по Wi-Fi") }
