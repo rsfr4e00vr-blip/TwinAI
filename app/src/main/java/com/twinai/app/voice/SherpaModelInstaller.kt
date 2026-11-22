@@ -21,6 +21,8 @@ class SherpaModelInstaller(context: Context) {
 
     suspend fun ensureAll(onProgress: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
         root.mkdirs()
+        // Remove the legacy bundled Irina TTS model from prior installations.
+        File(root, LEGACY_IRINA_DIR).deleteRecursively()
         runCatching {
             if (!isCommandAsrReady()) asrDir.deleteRecursively()
             ensureArchive(ASR_URL, ASR_ARCHIVE, asrDir, "model.onnx", 130_000_000L, null, onProgress)
@@ -150,6 +152,7 @@ class SherpaModelInstaller(context: Context) {
     }
 
     companion object {
+        private const val LEGACY_IRINA_DIR = "vits-piper-ru_RU-irina-medium"
         const val SPEAKER_FILE = "3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx"
         const val ASR_DIR = "sherpa-onnx-streaming-t-one-russian-2025-09-08"
         private const val ASR_ARCHIVE = "russian-t-one-asr.tar.bz2"
