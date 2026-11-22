@@ -45,57 +45,68 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
     fun revokeAll() { tokens.edit().clear().apply() }
 
     private val lifecycleLock = Any()
+    private var lifecycleGeneration = 0L
     @Volatile var isStarting: Boolean = false
         private set
     @Volatile var startupError: String? = null
         private set
-    @Volatile private var stopRequested = false
     @Volatile private var nsdManager: NsdManager? = null
     @Volatile private var nsdRegistration: NsdManager.RegistrationListener? = null
 
-    /** Binds the port off the main thread and reports both bind success and bind failure. */
+    /** Binds off the main thread; stale start attempts cannot overwrite a newer start/stop. */
     fun start(onState: (String) -> Unit = {}) {
-        synchronized(lifecycleLock) {
+        val generation = synchronized(lifecycleLock) {
             if (running || isStarting) return
-            stopRequested = false
+            lifecycleGeneration += 1
             startupError = null
             isStarting = true
+            lifecycleGeneration
         }
         pool.execute {
-            val s = try {
+            val socket = try {
                 ServerSocket(port)
             } catch (e: Exception) {
                 val message = "Не удалось запустить Склад на порту $port: ${e.message ?: e.javaClass.simpleName}"
-                synchronized(lifecycleLock) {
-                    startupError = message
-                    isStarting = false
+                val shouldReport = synchronized(lifecycleLock) {
+                    if (lifecycleGeneration == generation) {
+                        startupError = message
+                        isStarting = false
+                        true
+                    } else false
                 }
-                onState(message)
+                if (shouldReport) runCatching { onState(message) }
                 return@execute
             }
-            val shouldClose = synchronized(lifecycleLock) {
-                if (stopRequested) {
+
+            val accepted = synchronized(lifecycleLock) {
+                if (lifecycleGeneration != generation) {
+                    false
+                } else {
+                    server = socket
                     isStarting = false
                     true
-                } else {
-                    server = s
-                    isStarting = false
-                    false
                 }
             }
-            if (shouldClose) {
-                runCatching { s.close() }
+            if (!accepted) {
+                runCatching { socket.close() }
                 return@execute
             }
-            onState("● Склад запущен на порту $port")
+
+            val stillCurrent = synchronized(lifecycleLock) {
+                lifecycleGeneration == generation && server === socket
+            }
+            if (!stillCurrent) {
+                runCatching { socket.close() }
+                return@execute
+            }
+            runCatching { onState("● Склад запущен на порту $port") }
             advertiseOnLocalNetwork()
-            while (!s.isClosed) {
-                val sock = try { s.accept() } catch (e: Exception) { break }
-                pool.execute { runCatching { handle(sock) }; runCatching { sock.close() } }
+            while (!socket.isClosed) {
+                val client = try { socket.accept() } catch (e: Exception) { break }
+                pool.execute { runCatching { handle(client) }; runCatching { client.close() } }
             }
         }
     }
-
     private fun advertiseOnLocalNetwork() {
         val manager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return
         val info = NsdServiceInfo().apply {
@@ -116,7 +127,7 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
 
     fun stop() {
         synchronized(lifecycleLock) {
-            stopRequested = true
+            lifecycleGeneration += 1
             isStarting = false
             runCatching { server?.close() }
             server = null
