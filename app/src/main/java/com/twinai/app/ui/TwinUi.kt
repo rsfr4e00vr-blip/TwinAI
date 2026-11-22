@@ -382,9 +382,15 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         }
     }) { Text("Проверить резервный сервер") }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Switch(checked = autopilot, onCheckedChange = { autopilot = it; core.gate.autopilot = it })
-        Spacer(Modifier.width(8.dp)); Text("Autopilot: выполнять запись файлов без вопросов", color = muted)
+        Switch(checked = autopilot, onCheckedChange = {
+            autopilot = it
+            core.gate.autopilot = it
+            context.getSharedPreferences("twinai_core", Context.MODE_PRIVATE)
+                .edit().putBoolean("autopilot", it).apply()
+        })
+        Spacer(Modifier.width(8.dp)); Text("Autopilot: безопасные действия без подтверждения", color = muted)
     }
+    Text("Без подтверждения: чтение экрана, поиск текста, навигация, запуск приложений и операции с файлами. Подтверждение останется для нажатий и ввода текста, внешних запросов, восстановления копий и других чувствительных действий.", color = muted, style = MaterialTheme.typography.bodySmall)
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { knowledgePicker.launch(arrayOf("text/*", "application/json")) }) {
         Text("Добавить документ в базу знаний (txt, md, код)")
     }
