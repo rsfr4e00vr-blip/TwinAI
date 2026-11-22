@@ -2,7 +2,7 @@ name: Build TwinAI Android APK
 
 on:
   push:
-    branches: [main, "twinai-*"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
