@@ -54,6 +54,9 @@ class WarehouseRelayClient private constructor(
         stopped = true
         socket?.close(1000, "Warehouse stopped")
         socket = null
+        executor.shutdownNow()
+        http.dispatcher.executorService.shutdown()
+        http.connectionPool.evictAll()
     }
 
     private fun connect() {
