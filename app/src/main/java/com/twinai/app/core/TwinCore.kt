@@ -168,7 +168,7 @@ class TwinCore private constructor(private val appContext: Context) {
     fun teachSkill(name: String, instructions: String, tags: String = ""): String =
         skills.teach(name, instructions, tags)
 
-    fun runTask(prompt: String, onEvent: (String) -> Unit = {}): AgentTask {
+    @Synchronized fun runTask(prompt: String, onEvent: (String) -> Unit = {}): AgentTask {
         val runner = AgentRunner(model(), tools, gate, { q ->
             (listOf(profile.promptBlock()).filter { it.isNotBlank() }.map { "Профиль пользователя:\n$it" } +
                 memory.search(q, 3).map { "- ${it.text}" } +
