@@ -39,7 +39,7 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
     private fun autopilotCanRunWithoutPrompt(tool: String, args: String): Boolean {
         if (tool == "write_file" || tool == "zip_project" || tool == "open_app") return true
         if (tool != "device_control") return false
-        val action = Regex("""\"action\"\\s*:\\s*\"([^\"]+)\"""")
+        val action = Regex("\\"action\\"\\\\s*:\\\\s*\\"([^\\"]+)\\"")
             .find(args)?.groupValues?.getOrNull(1) ?: return false
         return action in setOf(
             "read_screen", "find_text", "system_info", "system_brightness_read",
@@ -50,7 +50,7 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
     fun request(tool: String, args: String): Boolean {
         if (autopilot && autopilotCanRunWithoutPrompt(tool, args)) return true
         return requestLock.withLock {
-            if (autopilot && autopilotCanRunWithoutPrompt(tool)) return@withLock true
+            if (autopilot && autopilotCanRunWithoutPrompt(tool, args)) return@withLock true
             val pending = Pending()
             active = pending
             try {
