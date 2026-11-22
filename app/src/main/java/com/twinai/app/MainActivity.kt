@@ -1,6 +1,7 @@
 package com.twinai.app
 
 import android.os.Bundle
+import android.app.Activity
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -15,6 +16,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +50,22 @@ private fun Dashboard(context: android.content.Context) {
     var snapshot by remember { mutableStateOf(DeviceDiagnostics.read(context)) }
     val historyStore = remember { BatteryHistoryStore(context) }
     historyStore.record(snapshot)
-    var tab by remember { mutableStateOf("Overview") }
+    var tab by rememberSaveable { mutableStateOf("Overview") }
+    val uiPrefs = remember { context.getSharedPreferences("twinai_ui", android.content.Context.MODE_PRIVATE) }
+    var immersiveMode by remember { mutableStateOf(uiPrefs.getBoolean("immersive_mode", false)) }
+    SideEffect {
+        (context as? Activity)?.window?.let { window ->
+            WindowCompat.setDecorFitsSystemWindows(window, !immersiveMode)
+            WindowInsetsControllerCompat(window, window.decorView).let { controller ->
+                if (immersiveMode) {
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+    }
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0D1117)) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -56,7 +76,12 @@ private fun Dashboard(context: android.content.Context) {
                     Text("Personal Local AI Agent", color = Color(0xFF9EADBD))
                 }
                 }
-                Text("● STAGE 6", color = Color(0xFF67DCA3), modifier = Modifier.padding(top = 10.dp))
+                TextButton(onClick = {
+                    immersiveMode = !immersiveMode
+                    uiPrefs.edit().putBoolean("immersive_mode", immersiveMode).apply()
+                }) {
+                    Text(if (immersiveMode) "Обычный вид" else "На весь экран", color = Color(0xFF67DCA3))
+                }
             }
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Overview", "Hub", "Battery", "Chat", "Memory", "Projects", "Devices").forEach { label ->
@@ -83,7 +108,7 @@ private fun Dashboard(context: android.content.Context) {
                     OptimizerCard(snapshot)
                 }
             }
-            Text("Stage 6 · Agent + Memory + Twin Connect + Offline Voice · модель через llama-server (см. Devices)", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
+            Text("TwinAI 0.12.0 · встроенная локальная модель · Склад и Клиент в одном приложении", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
