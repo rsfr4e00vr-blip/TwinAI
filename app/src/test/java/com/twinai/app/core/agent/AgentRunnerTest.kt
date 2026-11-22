@@ -1,0 +1,67 @@
+package com.twinai.app.core.agent
+
+import com.twinai.app.core.ai.ChatMessage
+import com.twinai.app.core.ai.TextModel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AgentRunnerTest {
+    private class ScriptedModel(private val responses: MutableList<String>) : TextModel {
+        override val label = "test-model"
+        override fun isReady() = true
+        override fun complete(messages: List<ChatMessage>, onToken: (String) -> Unit): String =
+            responses.removeAt(0)
+    }
+
+    private class FailingTool(override val requiresApproval: Boolean = false) : AgentTool {
+        override val name = "failing_tool"
+        override val description = "Test tool that returns a failure."
+        override suspend fun execute(input: String) = ToolResult(false, "simulated tool failure")
+    }
+
+    @Test
+    fun failedToolCannotBeHiddenByLaterFinalAnswer() = runBlocking {
+        val model = ScriptedModel(mutableListOf(
+            """{"tool":"failing_tool","args":{}}""",
+            """{"final":"Всё выполнено"}"""
+        ))
+        val runner = AgentRunner(
+            model = model,
+            tools = ToolRegistry(listOf(FailingTool())),
+            gate = ApprovalGate(),
+            context = { "" }
+        )
+
+        val task = runner.run("Выполни тестовую задачу")
+
+        assertEquals(TaskStatus.FAILED, task.status)
+        assertTrue(task.error.orEmpty().contains("simulated tool failure"))
+        assertFalse(task.finalSummary == "Всё выполнено")
+        assertEquals(StepStatus.FAILED, task.steps.single().status)
+    }
+
+    @Test
+    fun deniedApprovalCannotBeReportedAsSuccess() = runBlocking {
+        val gate = ApprovalGate()
+        gate.addPendingListener { request -> if (request != null) gate.answer(false) }
+        val model = ScriptedModel(mutableListOf(
+            """{"tool":"failing_tool","args":{}}""",
+            """{"final":"Всё выполнено"}"""
+        ))
+        val runner = AgentRunner(
+            model = model,
+            tools = ToolRegistry(listOf(FailingTool(requiresApproval = true))),
+            gate = gate,
+            context = { "" }
+        )
+
+        val task = runner.run("Выполни тестовую задачу")
+
+        assertEquals(TaskStatus.FAILED, task.status)
+        assertTrue(task.error.orEmpty().contains("отклонил"))
+        assertEquals(StepStatus.FAILED, task.steps.single().status)
+    }
+}
