@@ -11,14 +11,34 @@ import java.util.concurrent.TimeUnit
 
 class ApprovalGateTest {
     @Test
-    fun autopilotBypassesApprovalPrompt() {
+    fun autopilotBypassesOnlyFileOperationPrompts() {
         val gate = ApprovalGate()
         gate.autopilot = true
         var promptShown = false
         gate.onPending = { if (it != null) promptShown = true }
 
-        assertTrue(gate.request("device_control", "{\"action\":\"home\"}"))
+        assertTrue(gate.request("write_file", """{"path":"notes.txt"}"""))
+        assertTrue(gate.request("zip_project", "{}"))
         assertFalse(promptShown)
+    }
+
+    @Test
+    fun autopilotStillRequiresApprovalForDeviceControl() {
+        val gate = ApprovalGate()
+        gate.autopilot = true
+        val requests = ArrayBlockingQueue<ApprovalGate.Request>(1)
+        gate.onPending = { request -> if (request != null) requests.offer(request) }
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val pending = executor.submit<Boolean> {
+                gate.request("device_control", """{"action":"home"}""")
+            }
+            assertEquals("device_control", requests.poll(2, TimeUnit.SECONDS)?.tool)
+            gate.answer(true)
+            assertTrue(pending.get(2, TimeUnit.SECONDS))
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test

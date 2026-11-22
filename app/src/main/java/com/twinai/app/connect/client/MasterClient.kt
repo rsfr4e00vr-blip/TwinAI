@@ -172,7 +172,7 @@ class MasterClient(context: Context) {
 
     fun task(prompt: String): String {
         check(paired) { "Мастер не привязан к Складу. Открой Twin Connect и выполни привязку." }
-        val r = call("/v1/tasks", "POST", JSONObject().put("prompt", prompt), timeoutMs = 600_000)
+        val r = call("/v1/tasks", "POST", JSONObject().put("prompt", prompt), timeoutMs = 620_000)
         val err = r.optString("error")
         return if (r.optString("status") == "SUCCEEDED") r.optString("summary") else "Задача не выполнена: $err"
     }

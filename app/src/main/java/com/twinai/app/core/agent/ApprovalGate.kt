@@ -31,10 +31,13 @@ class ApprovalGate {
         pendingListeners.forEach { listener -> runCatching { listener(request) } }
     }
 
+    private fun autopilotCanRunWithoutPrompt(tool: String): Boolean =
+        tool == "write_file" || tool == "zip_project"
+
     fun request(tool: String, args: String): Boolean {
-        if (autopilot) return true
+        if (autopilot && autopilotCanRunWithoutPrompt(tool)) return true
         return requestLock.withLock {
-            if (autopilot) return@withLock true
+            if (autopilot && autopilotCanRunWithoutPrompt(tool)) return@withLock true
             val pending = Pending()
             active = pending
             try {

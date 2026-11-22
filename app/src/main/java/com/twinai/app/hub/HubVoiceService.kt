@@ -80,21 +80,8 @@ class HubVoiceService : Service() {
                 "Открываю системные настройки. Изменения подтвердить должен ты."
             }.getOrElse { "Не удалось открыть настройки: ${it.message}" }
         }
-        val openPrefix = listOf("открой приложение ", "открой ", "запусти приложение ", "запусти ", "включи приложение ", "включи ")
-            .firstOrNull { normalized.startsWith(it) }
-        if (openPrefix != null) {
-            val requested = phrase.substringAfter(openPrefix, "").trim()
-                .replace(Regex("^(мне|пожалуйста)\\s+", RegexOption.IGNORE_CASE), "")
-                .trim().trimEnd('.', ',', '!', '?')
-            val appName = when (requested.lowercase().replace('ё', 'е')) {
-                "ютуб", "ютьюб", "youtube" -> "YouTube"
-                "телеграм", "телеграмм" -> "Telegram"
-                "хром" -> "Chrome"
-                "вотсап", "ватсап" -> "WhatsApp"
-                "инстаграм" -> "Instagram"
-                "тикток" -> "TikTok"
-                else -> requested
-            }
+        val appName = VoiceCommandParser.appNameFromPhrase(phrase)
+        if (appName != null) {
             if (appName.isBlank()) return "Назови приложение, которое нужно открыть."
             return if (controller?.launchApp(appName) == true) "Открываю $appName."
             else "Приложение «$appName» не найдено или Android не разрешил его запустить."
