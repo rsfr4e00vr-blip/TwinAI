@@ -134,7 +134,7 @@ class WarehouseRelayClient private constructor(
             connection = (URL("http://127.0.0.1:8765$path").openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = 8000
-                readTimeout = 190_000
+                readTimeout = if (path.substringBefore('?') == MasterServiceContract.TASK_ROUTE) 610_000 else 190_000
                 doInput = true
             }
             val headers = request.optJSONObject("headers") ?: JSONObject()
