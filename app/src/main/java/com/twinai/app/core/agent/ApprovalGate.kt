@@ -18,7 +18,7 @@ class ApprovalGate {
     @Volatile var autopilot: Boolean = false
     @Volatile var onPending: ((Request?) -> Unit)? = null
 
-    // A single approval surface is shared by the UI, so serialize concurrent requests.
+    // Approval requests are serialized; UI and foreground-service listeners can all observe them.
     private val requestLock = ReentrantLock()
     @Volatile private var active: Pending? = null
     private val pendingListeners = CopyOnWriteArrayList<(Request?) -> Unit>()
