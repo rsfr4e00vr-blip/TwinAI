@@ -25,6 +25,7 @@ import com.twinai.app.connect.client.MasterClient
 import com.twinai.app.connect.client.WarehouseDiscovery
 import com.twinai.app.connect.master.MasterServer
 import com.twinai.app.connect.master.MasterService
+import com.twinai.app.connect.master.WarehouseRelayClient
 import com.twinai.app.core.TwinCore
 import com.twinai.app.core.agent.ApprovalGate
 import com.twinai.app.core.ai.ModelManager
@@ -391,7 +392,10 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         modifier = Modifier.fillMaxWidth(),
         onClick = {
             thread {
-                val result = runCatching { WarehouseRelayClient.start(context, relayUrl) }
+                val result = runCatching {
+                    check(MasterServer.current?.running == true) { "Сначала запусти Склад, затем включай облачное подключение." }
+                    WarehouseRelayClient.start(context, relayUrl)
+                }
                 ui {
                     result.onSuccess {
                         relayClientAddress = it
