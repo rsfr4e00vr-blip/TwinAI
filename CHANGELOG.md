@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.0 — Stability and native streaming (development)
+- Added incremental UTF-8 token callbacks from the embedded llama.cpp JNI generator.
+- Replaced dangling Shizuku controller references with supported Android Settings APIs for brightness and screen timeout; user-granted Modify system settings access is still required.
+- Explicitly report privileged-only operations (system animation scale and force-stop) as unavailable instead of returning false success.
+- Serialize agent approval prompts and isolate each decision to its own pending request to prevent concurrent tasks from sharing or stealing approvals.
+- Validate imported GGUF files against the selected model profile's minimum size and header.
+- Add JVM regression tests for approval serialization and autopilot behavior; CI runs tests before assembling the APK.
+- Android debug APK build and device-level validation remain separate release gates.
+
 ## 0.11.1 — Standalone Android app
 - Removed Shizuku API/provider, privileged service, AIDL bridge, package query and setup UI.
 - Removed the PocketPal companion backend and all companion-app install/detection UI. TwinAI uses its embedded inference engine.
