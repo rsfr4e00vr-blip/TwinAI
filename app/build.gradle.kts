@@ -11,8 +11,8 @@ android {
         applicationId = "com.twinai.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.15.0-voice-agent"
+        versionCode = 20
+        versionName = "0.16.0-safe-autopilot"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake { cppFlags += listOf("-std=c++17", "-O3") }
@@ -52,5 +52,7 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("commons-io:commons-io:2.18.0")
     testImplementation("junit:junit:4.13.2")
+    // Real org.json implementation for local JVM tests (Android stubs throw at runtime).
+    testImplementation("org.json:json:20240303")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

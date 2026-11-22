@@ -11,28 +11,85 @@ import java.util.concurrent.TimeUnit
 
 class ApprovalGateTest {
     @Test
-    fun autopilotBypassesApprovalPrompt() {
-        val gate = ApprovalGate()
-        gate.autopilot = true
-        var promptShown = false
-        gate.onPending = { if (it != null) promptShown = true }
+    fun autopilotBypassesOnlyRoutineLowRiskPrompts() {
+        val gate = ApprovalGate(initialAutopilot = true)
+        val requests = ArrayBlockingQueue<ApprovalGate.Request>(1)
+        gate.onPending = { request -> if (request != null) requests.offer(request) }
 
-        assertTrue(gate.request("device_control", "{\"action\":\"home\"}"))
-        assertFalse(promptShown)
+        assertTrue(gate.request("write_file", """{"path":"notes.txt"}"""))
+        assertTrue(gate.request("zip_project", "{}"))
+        assertTrue(gate.request("open_app", """{"name":"Maps"}"""))
+        assertTrue(gate.request("device_control", """{"action":"read_screen"}"""))
+        assertTrue(gate.request("device_control", """{"action":"home"}"""))
+        assertNull("routine actions must not request approval", requests.poll(100, TimeUnit.MILLISECONDS))
+
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val pending = executor.submit<Boolean> {
+                gate.request("device_control", """{"action":"tap","x":100,"y":200}""")
+            }
+            assertEquals("device_control", requests.poll(2, TimeUnit.SECONDS)?.tool)
+            gate.answer(true)
+            assertTrue(pending.get(2, TimeUnit.SECONDS))
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test
+    fun autopilotStillRequiresApprovalForScreenMutations() {
+        val gate = ApprovalGate(initialAutopilot = true)
+        val requests = ArrayBlockingQueue<ApprovalGate.Request>(1)
+        gate.onPending = { request -> if (request != null) requests.offer(request) }
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val pending = executor.submit<Boolean> {
+                gate.request("device_control", """{"action":"type_text","text":"hello"}""")
+            }
+            assertEquals("device_control", requests.poll(2, TimeUnit.SECONDS)?.tool)
+            gate.answer(true)
+            assertTrue(pending.get(2, TimeUnit.SECONDS))
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun autopilotStillRequiresApprovalForExternalAndDestructiveActions() {
+        val gate = ApprovalGate(initialAutopilot = true)
+        val requests = ArrayBlockingQueue<ApprovalGate.Request>(2)
+        gate.onPending = { request -> if (request != null) requests.offer(request) }
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val restore = executor.submit<Boolean> { gate.request("restore_latest", "{}") }
+            assertEquals("restore_latest", requests.poll(2, TimeUnit.SECONDS)?.tool)
+            gate.answer(true)
+            assertTrue(restore.get(2, TimeUnit.SECONDS))
+
+            val web = executor.submit<Boolean> { gate.request("web_fetch", """{"url":"https://example.com"}""") }
+            assertEquals("web_fetch", requests.poll(2, TimeUnit.SECONDS)?.tool)
+            gate.answer(true)
+            assertTrue(web.get(2, TimeUnit.SECONDS))
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+    @Test
     fun concurrentRequestsCannotShareOrStealApproval() {
-        val gate = ApprovalGate()
+        val gate = ApprovalGate(initialAutopilot = true)
         val events = ArrayBlockingQueue<Any>(8)
         gate.onPending = { request -> events.offer(request ?: "closed") }
         val executor = Executors.newFixedThreadPool(2)
 
         try {
-            val first = executor.submit<Boolean> { gate.request("open_app", "{\"name\":\"Maps\"}") }
-            assertEquals("open_app", (events.poll(2, TimeUnit.SECONDS) as ApprovalGate.Request).tool)
+            val first = executor.submit<Boolean> {
+                gate.request("device_control", """{"action":"tap","x":10,"y":20}""")
+            }
+            assertEquals("device_control", (events.poll(2, TimeUnit.SECONDS) as ApprovalGate.Request).tool)
 
-            val second = executor.submit<Boolean> { gate.request("device_control", "{\"action\":\"home\"}") }
+            val second = executor.submit<Boolean> {
+                gate.request("device_control", """{"action":"type_text","text":"hello"}""")
+            }
             assertNull("second prompt must wait until the first decision", events.poll(200, TimeUnit.MILLISECONDS))
 
             gate.answer(true)
@@ -58,8 +115,8 @@ class ApprovalGateTest {
         }
         gate.addPendingListener(listener)
 
-        assertTrue(gate.request("open_app", "{\"name\":\"Maps\"}"))
-        assertEquals("pending:open_app", events.poll(2, TimeUnit.SECONDS))
+        assertTrue(gate.request("device_control", """{"action":"tap","x":10,"y":20}"""))
+        assertEquals("pending:device_control", events.poll(2, TimeUnit.SECONDS))
         assertEquals("closed", events.poll(2, TimeUnit.SECONDS))
         gate.removePendingListener(listener)
     }

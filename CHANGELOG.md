@@ -1,3 +1,10 @@
+## 0.16.0 — safe Autopilot and approval controls
+- Autopilot preference persists across app restarts.
+- With Autopilot enabled, routine actions no longer interrupt the user: reading/searching the screen, basic navigation, opening apps, and sandboxed project file writing/export.
+- Screen taps, text entry, external web requests, backup restoration, video generation, and other sensitive actions still require explicit approval.
+- Added regression tests for the Autopilot allowlist, sensitive-action prompts, concurrent approvals, and persistent initialization.
+- CI unit tests and debug APK build must pass; physical-device behavior still needs validation.
+
 ## 0.15.0 — voice and agent integration
 - Removed the bundled Irina Piper/VITS speech output and its first-run downloads. Voice replies now use the Russian TTS voice selected in Android system settings.
 - Voice requests that are not handled by explicit built-in shortcuts now enter the existing AgentRunner task executor on the Warehouse; paired Client devices submit voice tasks through the remote task API.

@@ -108,7 +108,7 @@ private fun Dashboard(context: android.content.Context) {
                     OptimizerCard(snapshot)
                 }
             }
-            Text("TwinAI 0.15.0 · встроенная локальная модель · Склад и Клиент в одном приложении", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
+            Text("TwinAI 0.16.0 · встроенная локальная модель · Склад и Клиент в одном приложении", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

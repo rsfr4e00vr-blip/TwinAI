@@ -9,20 +9,41 @@ import java.util.UUID
 sealed class AgentAction {
     data class Call(val tool: String, val args: String) : AgentAction()
     data class Final(val text: String) : AgentAction()
+    data class Invalid(val reason: String) : AgentAction()
 }
 
 object AgentJson {
     fun parse(raw: String): AgentAction {
-        val start = raw.indexOf('{')
-        val end = raw.lastIndexOf('}')
-        if (start >= 0 && end > start) {
-            val obj = runCatching { JSONObject(raw.substring(start, end + 1)) }.getOrNull()
-            if (obj != null) {
-                if (obj.has("tool")) return AgentAction.Call(obj.optString("tool"), obj.optJSONObject("args")?.toString() ?: "{}")
-                if (obj.has("final")) return AgentAction.Final(obj.optString("final"))
-            }
+        val trimmed = raw.trim()
+        val start = trimmed.indexOf('{')
+        val end = trimmed.lastIndexOf('}')
+        if (start < 0 || end <= start) {
+            return AgentAction.Invalid("Модель вернула ответ не в формате JSON.")
         }
-        return AgentAction.Final(raw.trim())
+        val jsonText = trimmed.substring(start, end + 1)
+        val obj = runCatching { JSONObject(jsonText) }.getOrNull()
+            ?: return AgentAction.Invalid("Модель вернула повреждённый JSON.")
+        val hasTool = obj.has("tool")
+        val hasFinal = obj.has("final")
+        if (hasTool == hasFinal) {
+            return AgentAction.Invalid("JSON должен содержать ровно одно поле: tool или final.")
+        }
+        if (hasTool) {
+            val name = obj.opt("tool") as? String
+                ?: return AgentAction.Invalid("Имя инструмента должно быть строкой.")
+            if (name.isBlank()) return AgentAction.Invalid("Модель не указала имя инструмента.")
+            val args = if (!obj.has("args")) {
+                "{}"
+            } else {
+                (obj.opt("args") as? JSONObject)?.toString()
+                    ?: return AgentAction.Invalid("Аргументы инструмента должны быть JSON-объектом.")
+            }
+            return AgentAction.Call(name.trim(), args)
+        }
+        val finalText = obj.opt("final") as? String
+            ?: return AgentAction.Invalid("Финальный ответ должен быть строкой.")
+        if (finalText.isBlank()) return AgentAction.Invalid("Модель вернула пустой итоговый ответ.")
+        return AgentAction.Final(finalText.trim())
     }
 }
 
@@ -48,17 +69,33 @@ ${tools.descriptions().joinToString("\n")}
         val id = UUID.randomUUID().toString()
         if (!model.isReady()) return AgentTask(id, clean, status = TaskStatus.FAILED, error = OfflineModel.NOTICE)
         val steps = mutableListOf<AgentStep>()
-        val ctx = context(clean)
-        val msgs = mutableListOf(
-            ChatMessage("system", systemPrompt()),
-            ChatMessage("user", if (ctx.isBlank()) clean else "Из памяти:\n$ctx\n\nЗадача: $clean"),
-        )
         try {
+            val ctx = context(clean)
+            val msgs = mutableListOf(
+                ChatMessage("system", systemPrompt()),
+                ChatMessage("user", if (ctx.isBlank()) clean else "Из памяти:\n$ctx\n\nЗадача: $clean"),
+            )
             for (i in 1..AgentSafety.MAX_STEPS_PER_TASK) {
                 val raw = model.complete(msgs)
                 when (val action = AgentJson.parse(raw)) {
-                    is AgentAction.Final ->
+                    is AgentAction.Final -> {
+                        val failed = steps.filter { it.status == StepStatus.FAILED }
+                        if (failed.isNotEmpty()) {
+                            val details = failed.joinToString("; ") {
+                                "${it.title}: ${it.resultSummary?.take(240) ?: "действие не подтверждено"}"
+                            }
+                            return AgentTask(
+                                id, clean, status = TaskStatus.FAILED, steps = steps,
+                                error = "Не все действия выполнены. Ошибки: $details"
+                            )
+                        }
                         return AgentTask(id, clean, status = TaskStatus.SUCCEEDED, steps = steps, finalSummary = action.text)
+                    }
+                    is AgentAction.Invalid ->
+                        return AgentTask(
+                            id, clean, status = TaskStatus.FAILED, steps = steps,
+                            error = action.reason + " Задача остановлена без выполнения неподтверждённых действий."
+                        )
                     is AgentAction.Call -> {
                         val tool = tools.find(action.tool)
                         val stepId = "s$i"
