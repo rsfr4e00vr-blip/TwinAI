@@ -30,8 +30,20 @@ class MasterClient(context: Context) {
     private fun authError(): IOException =
         IOException("HTTP 401 Unauthorized: привязка больше не действительна. Создай новый код на Складе и привяжи Мастер заново.")
 
+    /** Accepts LAN IP, VPN IP, DNS name, or a full http(s) endpoint. */
+    val endpoint: String
+        get() {
+            val raw = host.trim().trimEnd('/')
+            if (raw.startsWith("https://", true) || raw.startsWith("http://", true)) return raw
+            return "http://$raw:$port"
+        }
+
     private fun open(path: String, method: String, timeoutMs: Int): HttpURLConnection {
-        val c = URL("http://$host:$port$path").openConnection() as HttpURLConnection
+        val base = endpoint
+        require(base.startsWith("https://", true) || base.startsWith("http://", true)) {
+            "Адрес должен начинаться с https:// или http:// либо быть IP/доменом."
+        }
+        val c = URL("$base$path").openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 4000
         c.readTimeout = timeoutMs
@@ -70,7 +82,7 @@ class MasterClient(context: Context) {
 
     @Synchronized
     fun pair(code: String, deviceName: String) {
-        require(host.isNotBlank()) { "Сначала укажи IP или найди Склад в Wi-Fi." }
+        require(host.isNotBlank()) { "Укажи IP, VPN-адрес или HTTPS-адрес Склада." }
         require(code.matches(Regex("\\d{6}"))) { "Код привязки должен содержать ровно 6 цифр." }
         token = ""
         val r = call("/v1/pairing/request", "POST", JSONObject().put("code", code).put("device", deviceName))

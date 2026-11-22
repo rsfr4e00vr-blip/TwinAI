@@ -25,6 +25,7 @@ import com.twinai.app.connect.client.MasterClient
 import com.twinai.app.connect.client.WarehouseDiscovery
 import com.twinai.app.connect.master.MasterServer
 import com.twinai.app.connect.master.MasterService
+import com.twinai.app.connect.master.WarehouseRelayClient
 import com.twinai.app.core.TwinCore
 import com.twinai.app.core.agent.ApprovalGate
 import com.twinai.app.core.ai.ModelManager
@@ -229,7 +230,7 @@ fun DevicesTab(context: Context) {
             }
             if (role == "master") MasterPanel(context, core) { info = it } else ClientPanel(context, client) { info = it }
             if (info.isNotBlank()) Text(info, color = muted)
-            Text("Связь идёт по HTTP в локальной сети без шифрования — используйте только домашний/доверенный Wi-Fi.", color = Color(0xFFE0B86B), style = MaterialTheme.typography.bodySmall)
+            Text("Можно подключаться через Wi-Fi, мобильный интернет 4G/5G, точку доступа или VPN. Для доступа через интернет укажи HTTPS-адрес шлюза либо VPN-IP Склада. Не открывай обычный HTTP-порт в публичный интернет.", color = Color(0xFFE0B86B), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -244,6 +245,16 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     var installed by remember { mutableStateOf(ModelDownloader.isDownloaded(context, selectedId)) }
     var downloadBusy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var relayUrl by remember { mutableStateOf(WarehouseRelayClient.savedBase(context)) }
+    var relayClientAddress by remember { mutableStateOf(if (relayUrl.isNotBlank()) WarehouseRelayClient.clientEndpoint(context, relayUrl) else "") }
+    var relayConnected by remember { mutableStateOf(WarehouseRelayClient.isConnected()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            relayConnected = WarehouseRelayClient.isConnected()
+            delay(1200)
+        }
+    }
 
     LaunchedEffect(selectedId) {
         while (true) {
@@ -374,6 +385,50 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         context.startForegroundService(Intent(context, MasterService::class.java))
         say("Запускаю Склад. Код привязки появится автоматически.")
     }) { Text("Запустить Склад и создать код автоматически") }
+    Divider(color = Color(0xFF40515F))
+    Text("Облачное подключение TwinAI", color = accent, fontWeight = FontWeight.Bold)
+    Text("Разверни Worker из папки cloud-relay в своём Cloudflare-аккаунте. После этого телефоны смогут соединяться через интернет без белого IP и проброса портов.", color = muted, style = MaterialTheme.typography.bodySmall)
+    OutlinedTextField(
+        value = relayUrl,
+        onValueChange = { relayUrl = it.trim() },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Cloud relay URL") },
+        placeholder = { Text("https://twinai-relay.example.workers.dev") }
+    )
+    Button(
+        enabled = relayUrl.startsWith("https://", true),
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            thread {
+                val result = runCatching {
+                    check(MasterServer.current?.running == true) { "Сначала запусти Склад, затем включай облачное подключение." }
+                    WarehouseRelayClient.start(context, relayUrl)
+                }
+                ui {
+                    result.onSuccess {
+                        relayClientAddress = it
+                        say("Облачный туннель запускается. Адрес для второго телефона: $it")
+                    }.onFailure { say("Не удалось запустить облачный туннель: ${it.message}") }
+                }
+            }
+        }
+    ) { Text("Включить облачное подключение") }
+    if (relayClientAddress.isNotBlank()) {
+        Text(if (relayConnected) "● Облачный туннель подключён" else "○ Облачный туннель подключается или ждёт сеть", color = if (relayConnected) accent else muted)
+        Text("Адрес для второго телефона:", color = muted)
+        Text(relayClientAddress, color = Color.White)
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("TwinAI Client endpoint", relayClientAddress))
+            say("Облачный адрес скопирован.")
+        }) { Text("Скопировать адрес для Клиента") }
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+            WarehouseRelayClient.disable(context)
+            relayUrl = ""
+            relayClientAddress = ""
+            say("Облачный туннель отключён.")
+        }) { Text("Отключить облачный туннель") }
+    }
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
         context.startService(Intent(context, MasterService::class.java).setAction(MasterService.ACTION_STOP)); say("Сервер остановлен")
     }) { Text("Остановить") }
@@ -405,11 +460,11 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
 private fun ClientPanel(context: Context, client: MasterClient, say: (String) -> Unit) {
     var host by remember { mutableStateOf(client.host) }
     var code by remember { mutableStateOf("") }
-    var discoveryStatus by remember { mutableStateOf("Поиск доступен в одной Wi-Fi-сети") }
+    var discoveryStatus by remember { mutableStateOf("Можно подключиться локально по Wi-Fi или через облачный адрес https://...workers.dev/api/ID. Облачный адрес работает через мобильный интернет, hotspot и Wi-Fi.") }
     var paired by remember { mutableStateOf(client.paired) }
     val discovery = remember { WarehouseDiscovery(context) }
     val startDiscovery = {
-        discoveryStatus = "Ищу TwinAI Warehouse в локальной сети…"
+        discoveryStatus = "Ищу TwinAI Warehouse в локальной Wi-Fi-сети…"
         discovery.start(onFound = { address, foundPort, name ->
             host = address
             client.host = address
@@ -421,14 +476,14 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
         if (!paired) {
             startDiscovery()
             delay(7000)
-            if (discoveryStatus == "Ищу TwinAI Warehouse в локальной сети…") {
-                discoveryStatus = "Склад не найден. Проверь, что оба телефона подключены к одной Wi-Fi-сети."
+            if (discoveryStatus == "Ищу TwinAI Warehouse в локальной Wi-Fi-сети…") {
+                discoveryStatus = "Автопоиск не нашёл Склад. Если телефоны в разных сетях, введи VPN-IP или внешний HTTPS-адрес."
             }
         }
     }
     DisposableEffect(discovery) { onDispose { discovery.stop() } }
-    OutlinedTextField(value = host, onValueChange = { host = it }, modifier = Modifier.fillMaxWidth(), label = { Text("IP или имя телефона-Склада") })
-    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { startDiscovery() }) { Text("Найти Склад автоматически по Wi-Fi") }
+    OutlinedTextField(value = host, onValueChange = { host = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("IP, VPN-IP или HTTPS-адрес Склада") }, placeholder = { Text("192.168.1.10 или https://...workers.dev/api/ID") })
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { startDiscovery() }) { Text("Найти Склад автоматически в Wi-Fi") }
     Text(discoveryStatus, color = muted, style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(
         value = code,

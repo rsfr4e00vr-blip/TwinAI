@@ -1,3 +1,9 @@
+## 0.14.0 — Cloud relay (deployment and device validation pending)
+- Added a Cloudflare Worker + Durable Object relay that forwards HTTPS requests to an outbound WSS connection from the Warehouse phone. No public IP or inbound port forwarding is required.
+- Added Android Warehouse tunnel client with reconnect, random per-Warehouse ID/key, local API forwarding, and Client endpoint display/copy UI.
+- Added Cloudflare deployment instructions, Worker syntax/bundle CI, and an optional GitHub Actions deploy workflow (requires the owner's Cloudflare API token and account ID secrets).
+- Relay code is not a hosted service: the owner must deploy it to a Cloudflare account. Android build, live deployment and two-phone mobile-data tests are release gates.
+
 # Changelog
 
 ## 0.13.0 — Stability and native streaming (development)

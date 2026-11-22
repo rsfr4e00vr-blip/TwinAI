@@ -1,0 +1,11 @@
+name = "twinai-relay"
+main = "src/index.js"
+compatibility_date = "2026-11-22"
+
+[[durable_objects.bindings]]
+name = "TUNNELS"
+class_name = "WarehouseTunnel"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WarehouseTunnel"]
