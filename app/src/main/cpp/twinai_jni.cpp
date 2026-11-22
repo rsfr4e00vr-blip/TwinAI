@@ -128,6 +128,9 @@ Java_com_twinai_app_core_ai_NativeLlama_generate(JNIEnv *env, jobject, jstring j
         if (llama_decode(g_ctx, batch) != 0) return env->NewStringUTF("[TwinAI: ошибка обработки prompt]");
     }
     std::string output;
+    std::string pending;
+    jclass consumerClass = callback ? env->GetObjectClass(callback) : nullptr;
+    jmethodID acceptMethod = consumerClass ? env->GetMethodID(consumerClass, "accept", "(Ljava/lang/Object;)V") : nullptr;
     std::vector<char> piece(8192);
     for (int i = 0; i < max_tokens && tokens.size() + (size_t)i < g_context_size - 1; ++i) {
         llama_token id = llama_sampler_sample(g_sampler, g_ctx, -1);
