@@ -13,6 +13,14 @@ npx wrangler login
 npm run deploy
 ```
 
+### Optional one-click deployment from GitHub
+
+1. In the Cloudflare dashboard, create an API token allowed to deploy Workers and Durable Objects.
+2. In GitHub, open Settings → Secrets and variables → Actions → New repository secret.
+3. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+4. Open Actions → **Deploy TwinAI Cloud Relay** → Run workflow.
+5. Open the successful run logs and copy the deployed `workers.dev` URL.
+
 After deploy, Cloudflare prints a URL such as `https://twinai-relay.<account>.workers.dev`. This is the relay address used in both TwinAI apps. Keep the URL private enough for your own deployment; each Warehouse tunnel also has a random 128-bit ID and a random relay key.
 
 ## Pair two phones
