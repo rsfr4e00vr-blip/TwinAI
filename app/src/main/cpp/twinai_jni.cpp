@@ -134,11 +134,26 @@ Java_com_twinai_app_core_ai_NativeLlama_generate(JNIEnv *env, jobject, jstring j
         if (llama_vocab_is_eog(vocab, id)) break;
         llama_sampler_accept(g_sampler, id);
         int len = llama_token_to_piece(vocab, id, piece.data(), (int)piece.size(), 0, true);
-        if (len > 0) {\n            output.append(piece.data(), (size_t)len);\n            pending.append(piece.data(), (size_t)len);\n            const size_t ready = complete_utf8_prefix(pending);\n            if (ready > 0 && acceptMethod) {\n                jstring chunk = utf8_to_jstring(env, pending.substr(0, ready));\n                if (chunk) { env->CallVoidMethod(callback, acceptMethod, chunk); env->DeleteLocalRef(chunk); }\n                pending.erase(0, ready);\n                if (env->ExceptionCheck()) break;\n            }\n        }
+        if (len > 0) {
+            output.append(piece.data(), (size_t)len);
+            pending.append(piece.data(), (size_t)len);
+            const size_t ready = complete_utf8_prefix(pending);
+            if (ready > 0 && acceptMethod) {
+                jstring chunk = utf8_to_jstring(env, pending.substr(0, ready));
+                if (chunk) { env->CallVoidMethod(callback, acceptMethod, chunk); env->DeleteLocalRef(chunk); }
+                pending.erase(0, ready);
+                if (env->ExceptionCheck()) break;
+            }
+        }
         llama_batch next_batch = llama_batch_get_one(&id, 1);
         if (llama_decode(g_ctx, next_batch) != 0) break;
     }
-    if (!pending.empty() && acceptMethod && !env->ExceptionCheck()) {\n        jstring chunk = utf8_to_jstring(env, pending);\n        if (chunk) { env->CallVoidMethod(callback, acceptMethod, chunk); env->DeleteLocalRef(chunk); }\n    }\n    if (consumerClass) env->DeleteLocalRef(consumerClass);\n    return utf8_to_jstring(env, output);
+    if (!pending.empty() && acceptMethod && !env->ExceptionCheck()) {
+        jstring chunk = utf8_to_jstring(env, pending);
+        if (chunk) { env->CallVoidMethod(callback, acceptMethod, chunk); env->DeleteLocalRef(chunk); }
+    }
+    if (consumerClass) env->DeleteLocalRef(consumerClass);
+    return utf8_to_jstring(env, output);
 }
 
 extern "C" JNIEXPORT void JNICALL
