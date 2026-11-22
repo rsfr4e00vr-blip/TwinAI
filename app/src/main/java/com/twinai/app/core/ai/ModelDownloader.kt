@@ -84,6 +84,7 @@ object ModelDownloader {
     }
 
     fun importModel(context: Context, id: String, uri: Uri): File {
+        val spec = requireNotNull(ModelCatalog.find(id)) { "Неизвестная модель: $id" }
         val target = modelFile(context, id)
         val staging = File(target.parentFile, target.name + ".importing")
         staging.delete()
@@ -93,7 +94,9 @@ object ModelDownloader {
                     BufferedOutputStream(FileOutputStream(staging)).use { dst -> src.copyTo(dst, 128 * 1024) }
                 }
             }
-            require(validGguf(staging, 50_000_000L)) { "Файл не является подходящей GGUF-моделью или слишком мал." }
+            require(validGguf(staging, spec.minimumDownloadBytes)) {
+                "Файл не прошёл проверку GGUF или меньше минимального размера выбранной модели."
+            }
             check(replaceSafely(staging, target)) { "Не удалось безопасно заменить модель." }
             return target
         } catch (e: Exception) { staging.delete(); throw e }
