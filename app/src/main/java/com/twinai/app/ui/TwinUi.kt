@@ -408,9 +408,7 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
     var discoveryStatus by remember { mutableStateOf("Поиск доступен в одной Wi-Fi-сети") }
     var paired by remember { mutableStateOf(client.paired) }
     val discovery = remember { WarehouseDiscovery(context) }
-    DisposableEffect(discovery) { onDispose { discovery.stop() } }
-    OutlinedTextField(value = host, onValueChange = { host = it }, modifier = Modifier.fillMaxWidth(), label = { Text("IP или имя телефона-Склада") })
-    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+    val startDiscovery = {
         discoveryStatus = "Ищу TwinAI Warehouse в локальной сети…"
         discovery.start(onFound = { address, foundPort, name ->
             host = address
@@ -418,7 +416,11 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
             client.port = foundPort
             ui { discoveryStatus = "Найден $name · $address:$foundPort" }
         }, onError = { error -> ui { discoveryStatus = error } })
-    }) { Text("Найти Склад автоматически по Wi-Fi") }
+    }
+    LaunchedEffect(discovery) { startDiscovery() }
+    DisposableEffect(discovery) { onDispose { discovery.stop() } }
+    OutlinedTextField(value = host, onValueChange = { host = it }, modifier = Modifier.fillMaxWidth(), label = { Text("IP или имя телефона-Склада") })
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { startDiscovery() }) { Text("Найти Склад автоматически по Wi-Fi") }
     Text(discoveryStatus, color = muted, style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(
         value = code,
