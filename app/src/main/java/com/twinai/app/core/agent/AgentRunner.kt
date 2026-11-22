@@ -15,8 +15,8 @@ sealed class AgentAction {
 object AgentJson {
     fun parse(raw: String): AgentAction {
         val normalized = raw.trim()
-            .replace(Regex("^\u0060\u0060\u0060(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("\\s*\u0060\u0060\u0060$"), "")
+            .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*```$"), "")
             .trim()
         val obj = runCatching { JSONObject(normalized) }.getOrNull()
             ?: return AgentAction.Invalid("Модель вернула ответ не в формате JSON.")
@@ -50,8 +50,8 @@ $personality
 Вызов инструмента: {"tool":"имя","args":{...}}
 Финальный ответ пользователю: {"final":"текст"}
 Инструменты:
-§{tools.descriptions().joinToString("\n")}
-Правила: не выдумывай результаты инструментов; делай не более §{AgentSafety.MAX_STEPS_PER_TASK} шагов; если инструмент вернул ошибку — объясни её честно. Для многошагового управления экраном сначала используй read_screen, затем выполняй одно действие за раз и после каждого изменения проверяй экран через read_screen или find_text. Не утверждай, что сообщение отправлено, приложение открыто или настройка изменена, пока результат инструмента явно этого не подтвердил. Если нужный доступ Android не выдан, остановись и объясни, какой доступ требуется.
+${tools.descriptions().joinToString("\n")}
+Правила: не выдумывай результаты инструментов; делай не более ${AgentSafety.MAX_STEPS_PER_TASK} шагов; если инструмент вернул ошибку — объясни её честно. Для многошагового управления экраном сначала используй read_screen, затем выполняй одно действие за раз и после каждого изменения проверяй экран через read_screen или find_text. Не утверждай, что сообщение отправлено, приложение открыто или настройка изменена, пока результат инструмента явно этого не подтвердил. Если нужный доступ Android не выдан, остановись и объясни, какой доступ требуется.
 """.trimIndent()
 
     suspend fun run(prompt: String, onEvent: (String) -> Unit = {}): AgentTask {
@@ -72,7 +72,7 @@ $personality
                         val failed = steps.filter { it.status == StepStatus.FAILED }
                         if (failed.isNotEmpty()) {
                             val details = failed.joinToString("; ") {
-                                "§{it.title}: §{it.resultSummary?.take(240) ?: "действие не подтверждено"}"
+                                "${it.title}: ${it.resultSummary?.take(240) ?: "действие не подтверждено"}"
                             }
                             return AgentTask(
                                 id, clean, status = TaskStatus.FAILED, steps = steps,
@@ -90,21 +90,21 @@ $personality
                         val tool = tools.find(action.tool)
                         val stepId = "s$i"
                         if (tool == null) {
-                            steps += AgentStep(stepId, "Неизвестный инструмент §{action.tool}", status = StepStatus.FAILED)
+                            steps += AgentStep(stepId, "Неизвестный инструмент ${action.tool}", status = StepStatus.FAILED)
                             msgs += ChatMessage("assistant", raw)
-                            msgs += ChatMessage("user", "Ошибка: инструмента '§{action.tool}' нет. Доступны: §{tools.descriptions().size} шт., см. список.")
+                            msgs += ChatMessage("user", "Ошибка: инструмента '${action.tool}' нет. Доступны: ${tools.descriptions().size} шт., см. список.")
                             continue
                         }
-                        onEvent("→ §{tool.name} §{action.args.take(120)}")
+                        onEvent("→ ${tool.name} ${action.args.take(120)}")
                         val allowed = !AgentSafety.requiresApproval(tool) || gate.request(tool.name, action.args)
                         val result = if (allowed) runCatching { tool.execute(action.args) }
-                            .getOrElse { ToolResult(false, "Сбой: §{it.message}") }
+                            .getOrElse { ToolResult(false, "Сбой: ${it.message}") }
                         else ToolResult(false, "Пользователь отклонил действие.")
                         steps += AgentStep(stepId, tool.name, toolName = tool.name,
                             status = if (result.success) StepStatus.SUCCEEDED else StepStatus.FAILED,
                             resultSummary = result.summary)
                         msgs += ChatMessage("assistant", raw)
-                        msgs += ChatMessage("user", "Результат §{tool.name}: §{AgentSafety.sanitizeToolOutput(result.output ?: result.summary)}")
+                        msgs += ChatMessage("user", "Результат ${tool.name}: ${AgentSafety.sanitizeToolOutput(result.output ?: result.summary)}")
                     }
                 }
             }
