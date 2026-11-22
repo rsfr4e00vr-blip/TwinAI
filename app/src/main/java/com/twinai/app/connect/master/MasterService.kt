@@ -35,6 +35,7 @@ class MasterService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            WarehouseRelayClient.stopActive()
             MasterServer.current?.stop(); MasterServer.current = null
             releaseCpuLock()
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
@@ -57,10 +58,14 @@ class MasterService : Service() {
             // "generate code" step after starting the Warehouse.
             if (server.pairingCode == null) server.newPairingCode()
         }
+        Thread {
+            try { Thread.sleep(1200) } catch (_: InterruptedException) { return@Thread }
+            runCatching { WarehouseRelayClient.startSaved(applicationContext) }
+        }.start()
         return START_STICKY
     }
 
-    override fun onDestroy() { MasterServer.current?.stop(); MasterServer.current = null; releaseCpuLock(); super.onDestroy() }
+    override fun onDestroy() { WarehouseRelayClient.stopActive(); MasterServer.current?.stop(); MasterServer.current = null; releaseCpuLock(); super.onDestroy() }
 
     companion object { const val ACTION_STOP = "com.twinai.app.STOP_MASTER" }
 }
