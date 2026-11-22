@@ -76,9 +76,13 @@ class MasterService : Service() {
         if (intent?.action == ACTION_APPROVE) {
             TwinCore.get(this).gate.answer(true)
             approvalRequest = null
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, masterNotification("Действие разрешено"))
+            return START_STICKY
         } else if (intent?.action == ACTION_DENY) {
             TwinCore.get(this).gate.answer(false)
             approvalRequest = null
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, masterNotification("Действие отклонено"))
+            return START_STICKY
         }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel("twinai_master", "TwinAI Master", NotificationManager.IMPORTANCE_LOW))
