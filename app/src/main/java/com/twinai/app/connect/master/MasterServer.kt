@@ -44,18 +44,50 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
 
     fun revokeAll() { tokens.edit().clear().apply() }
 
-    @Volatile private var starting = false
+    private val lifecycleLock = Any()
+    @Volatile var isStarting: Boolean = false
+        private set
+    @Volatile var startupError: String? = null
+        private set
+    @Volatile private var stopRequested = false
     @Volatile private var nsdManager: NsdManager? = null
     @Volatile private var nsdRegistration: NsdManager.RegistrationListener? = null
 
-    /** Binds the port off the main thread (network work on the UI thread is forbidden on Android). */
-    fun start() {
-        if (running || starting) return
-        starting = true
+    /** Binds the port off the main thread and reports both bind success and bind failure. */
+    fun start(onState: (String) -> Unit = {}) {
+        synchronized(lifecycleLock) {
+            if (running || isStarting) return
+            stopRequested = false
+            startupError = null
+            isStarting = true
+        }
         pool.execute {
-            val s = try { ServerSocket(port) } catch (e: Exception) { starting = false; return@execute }
-            server = s
-            starting = false
+            val s = try {
+                ServerSocket(port)
+            } catch (e: Exception) {
+                val message = "Не удалось запустить Склад на порту $port: ${e.message ?: e.javaClass.simpleName}"
+                synchronized(lifecycleLock) {
+                    startupError = message
+                    isStarting = false
+                }
+                onState(message)
+                return@execute
+            }
+            val shouldClose = synchronized(lifecycleLock) {
+                if (stopRequested) {
+                    isStarting = false
+                    true
+                } else {
+                    server = s
+                    isStarting = false
+                    false
+                }
+            }
+            if (shouldClose) {
+                runCatching { s.close() }
+                return@execute
+            }
+            onState("● Склад запущен на порту $port")
             advertiseOnLocalNetwork()
             while (!s.isClosed) {
                 val sock = try { s.accept() } catch (e: Exception) { break }
@@ -83,8 +115,12 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
     }
 
     fun stop() {
-        runCatching { server?.close() }
-        server = null
+        synchronized(lifecycleLock) {
+            stopRequested = true
+            isStarting = false
+            runCatching { server?.close() }
+            server = null
+        }
         val manager = nsdManager
         val registration = nsdRegistration
         nsdRegistration = null
