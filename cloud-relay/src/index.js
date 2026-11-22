@@ -47,7 +47,7 @@ export class WarehouseTunnel {
       } else {
         try { entry.controller.error(new Error("Warehouse request timed out")); } catch {}
       }
-    }, 190000);
+    }, url.pathname === "/api/v1/tasks" ? 600000 : 190000);
     try { this.socket.send(JSON.stringify(payload)); }
     catch {
       clearTimeout(entry.timer);
