@@ -62,5 +62,5 @@ The Client only sends an item identifier or index. The Warehouse remains the sou
 - The Warehouse tunnel is authenticated with a random 256-bit relay key; the API still validates the existing one-time pairing code and per-device bearer token.
 - mDNS remains local Wi-Fi discovery only. The cloud relay is the cross-network option for mobile data, Wi-Fi, and hotspots.
 - Deploy from `cloud-relay/` using `npm install`, `npx wrangler login`, and `npm run deploy`. Full steps and limitations are in `cloud-relay/README.md`.
-- The relay forwards request/response bodies live; it does not persist model files, chat history, memory or request payloads. The Warehouse phone must remain online and its foreground service must stay alive.
+- The relay forwards request/response bodies live; it does not persist model files, chat history, memory or request payloads. HTTPS/WSS encrypts transport, but the Worker can see request contents and bearer tokens while forwarding; this is not end-to-end encryption. The Warehouse phone must remain online and its foreground service must stay alive.
 - A deployed Worker and two physical Android devices are still required to validate end-to-end behaviour. Do not describe the cloud relay as operational until those tests pass.
