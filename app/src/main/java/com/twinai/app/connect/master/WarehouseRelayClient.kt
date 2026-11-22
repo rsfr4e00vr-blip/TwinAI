@@ -100,11 +100,12 @@ class WarehouseRelayClient private constructor(
 
     private fun handleRequest(ws: WebSocket, request: JSONObject) {
         val id = request.optString("id")
+        var connection: HttpURLConnection? = null
         try {
             val method = request.optString("method", "GET").uppercase()
             val path = request.optString("path")
             require(path.startsWith("/") && !path.startsWith("//")) { "Invalid relay path" }
-            val connection = (URL("http://127.0.0.1:8765$path").openConnection() as HttpURLConnection).apply {
+            connection = (URL("http://127.0.0.1:8765$path").openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = 8000
                 readTimeout = 190_000
@@ -122,23 +123,30 @@ class WarehouseRelayClient private constructor(
                 connection.outputStream.use { it.write(Base64.decode(encoded, Base64.DEFAULT)) }
             }
             val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
             val responseHeaders = JSONObject()
             connection.getHeaderField("Content-Type")?.let { responseHeaders.put("content-type", it) }
-            connection.disconnect()
-            ws.send(JSONObject()
-                .put("type", "response")
-                .put("id", id)
-                .put("status", status)
-                .put("headers", responseHeaders)
-                .put("body", Base64.encodeToString(bytes, Base64.NO_WRAP))
-                .toString())
+            ws.send(JSONObject().put("type", "responseStart").put("id", id)
+                .put("status", status).put("headers", responseHeaders).toString())
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            stream?.use { input ->
+                val buffer = ByteArray(12 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count > 0) {
+                        val chunk = Base64.encodeToString(buffer.copyOf(count), Base64.NO_WRAP)
+                        if (!ws.send(JSONObject().put("type", "responseChunk").put("id", id).put("body", chunk).toString())) {
+                            throw IllegalStateException("Relay WebSocket send queue is full")
+                        }
+                    }
+                }
+            }
+            ws.send(JSONObject().put("type", "responseEnd").put("id", id).toString())
         } catch (e: Exception) {
-            ws.send(JSONObject().put("type", "response").put("id", id).put("status", 502)
-                .put("headers", JSONObject().put("content-type", "application/json"))
-                .put("body", Base64.encodeToString(JSONObject().put("error", e.message ?: "warehouse relay error").toString().toByteArray(), Base64.NO_WRAP))
-                .toString())
+            ws.send(JSONObject().put("type", "responseError").put("id", id)
+                .put("error", e.message ?: "warehouse relay error").toString())
+        } finally {
+            connection?.disconnect()
         }
     }
 
