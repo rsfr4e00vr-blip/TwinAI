@@ -1,8 +1,8 @@
 # TwinAI — Local-first Android AI Agent
 
-**Current development: 0.13.0 stability update (Android device validation still required)**
+**Current development: 0.14.0 cloud relay (deployment and Android device validation required)**
 
-**Stage 8 · version 0.13.0 (stability update)**
+**Stage 9 · version 0.14.0 (cloud relay)**
 
 Один установленный APK TwinAI поддерживает обе роли: телефон-Склад (Master) хранит и запускает интеллект, память, проекты и инструменты; второй телефон с тем же TwinAI (Client) подключается к нему. Отдельные приложения-компаньоны, Shizuku, ADB или PocketPal не нужны. На обоих телефонах используется одно приложение; сетевое сопряжение выполняется через встроенный экран Devices.
 
@@ -15,13 +15,17 @@
 | Долговременная память + база знаний (txt/md/код) | Готово |
 | Агент с инструментами (файлы, zip, remember, web_fetch, backup…) | Готово |
 | Режим Autopilot (запись файлов без подтверждения) | Готово |
-| Twin Connect: HTTP-сервер на Складе + клиент на втором телефоне | Готово (без TLS) |
+| Twin Connect: локальный HTTP + outbound TLS cloud relay (Cloudflare Worker/DO) | Код реализован; Worker нужно развернуть, Android CI и два телефона проверить |
 | Нативный llama.cpp JNI runtime (arm64-v8a) | Добавлен в исходники; сборка проверяется CI |
 | Выбор локальной GGUF-модели на Складе | Qwen2.5 0.5B и Qwen2.5-Coder 1.5B; безопасная загрузка и импорт GGUF |
 | Подключение к внешнему `llama-server` | Резервный backend |
 | Потоковый чат, голос (системный STT/TTS), импорт документов | Готово |
 
 **Ограничения:** GGUF-веса скачиваются отдельно на Склад; TLS для сетевого API и векторный RAG ещё не реализованы. Голосовой wake-word работает локально через русскую Vosk-модель и ограниченную грамматику; системные ограничения Android 14+ и OEM по микрофону/фоновой службе сохраняются.
+
+## Подключение через интернет
+
+TwinAI 0.14.0 включает исходники Cloudflare Worker + Durable Object ретранслятора в `cloud-relay/`. Склад сам устанавливает исходящее WSS-соединение, поэтому не нужен белый IP, проброс портов или отдельное приложение на телефоне. Развёртывание и инструкция: [`cloud-relay/README.md`](cloud-relay/README.md). Это личный relay, который владелец разворачивает в своём Cloudflare-аккаунте; он не размещён OpenAI. До успешного deploy и теста на двух телефонах функция не считается проверенной.
 
 ## Встроенная локальная модель
 
