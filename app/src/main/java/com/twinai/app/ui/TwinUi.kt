@@ -244,6 +244,8 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     var installed by remember { mutableStateOf(ModelDownloader.isDownloaded(context, selectedId)) }
     var downloadBusy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var relayUrl by remember { mutableStateOf(WarehouseRelayClient.savedBase(context)) }
+    var relayClientAddress by remember { mutableStateOf(if (relayUrl.isNotBlank()) WarehouseRelayClient.clientEndpoint(context, relayUrl) else "") }
 
     LaunchedEffect(selectedId) {
         while (true) {
@@ -374,6 +376,46 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         context.startForegroundService(Intent(context, MasterService::class.java))
         say("Запускаю Склад. Код привязки появится автоматически.")
     }) { Text("Запустить Склад и создать код автоматически") }
+    Divider(color = Color(0xFF40515F))
+    Text("Облачное подключение TwinAI", color = accent, fontWeight = FontWeight.Bold)
+    Text("Разверни Worker из папки cloud-relay в своём Cloudflare-аккаунте. После этого телефоны смогут соединяться через интернет без белого IP и проброса портов.", color = muted, style = MaterialTheme.typography.bodySmall)
+    OutlinedTextField(
+        value = relayUrl,
+        onValueChange = { relayUrl = it.trim() },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Cloud relay URL") },
+        placeholder = { Text("https://twinai-relay.example.workers.dev") }
+    )
+    Button(
+        enabled = relayUrl.startsWith("https://") || relayUrl.startsWith("http://"),
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            thread {
+                val result = runCatching { WarehouseRelayClient.start(context, relayUrl) }
+                ui {
+                    result.onSuccess {
+                        relayClientAddress = it
+                        say("Облачный туннель запускается. Адрес для второго телефона: $it")
+                    }.onFailure { say("Не удалось запустить облачный туннель: ${it.message}") }
+                }
+            }
+        }
+    ) { Text("Включить облачное подключение") }
+    if (relayClientAddress.isNotBlank()) {
+        Text("Адрес для второго телефона:", color = muted)
+        Text(relayClientAddress, color = Color.White)
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("TwinAI Client endpoint", relayClientAddress))
+            say("Облачный адрес скопирован.")
+        }) { Text("Скопировать адрес для Клиента") }
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+            WarehouseRelayClient.disable(context)
+            relayUrl = ""
+            relayClientAddress = ""
+            say("Облачный туннель отключён.")
+        }) { Text("Отключить облачный туннель") }
+    }
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
         context.startService(Intent(context, MasterService::class.java).setAction(MasterService.ACTION_STOP)); say("Сервер остановлен")
     }) { Text("Остановить") }
@@ -405,7 +447,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
 private fun ClientPanel(context: Context, client: MasterClient, say: (String) -> Unit) {
     var host by remember { mutableStateOf(client.host) }
     var code by remember { mutableStateOf("") }
-    var discoveryStatus by remember { mutableStateOf("Автопоиск работает в одной локальной Wi-Fi-сети. Для мобильного интернета введи внешний HTTPS-адрес или VPN-IP.") }
+    var discoveryStatus by remember { mutableStateOf("Можно подключиться локально по Wi-Fi или через облачный адрес https://...workers.dev/api/ID. Облачный адрес работает через мобильный интернет, hotspot и Wi-Fi.") }
     var paired by remember { mutableStateOf(client.paired) }
     val discovery = remember { WarehouseDiscovery(context) }
     val startDiscovery = {
@@ -427,7 +469,7 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
         }
     }
     DisposableEffect(discovery) { onDispose { discovery.stop() } }
-    OutlinedTextField(value = host, onValueChange = { host = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("IP, VPN-IP или HTTPS-адрес Склада") }, placeholder = { Text("192.168.1.10 или https://warehouse.example.com") })
+    OutlinedTextField(value = host, onValueChange = { host = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("IP, VPN-IP или HTTPS-адрес Склада") }, placeholder = { Text("192.168.1.10 или https://...workers.dev/api/ID") })
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { startDiscovery() }) { Text("Найти Склад автоматически в Wi-Fi") }
     Text(discoveryStatus, color = muted, style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(
