@@ -247,6 +247,14 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     var status by remember { mutableStateOf("") }
     var relayUrl by remember { mutableStateOf(WarehouseRelayClient.savedBase(context)) }
     var relayClientAddress by remember { mutableStateOf(if (relayUrl.isNotBlank()) WarehouseRelayClient.clientEndpoint(context, relayUrl) else "") }
+    var relayConnected by remember { mutableStateOf(WarehouseRelayClient.isConnected()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            relayConnected = WarehouseRelayClient.isConnected()
+            delay(1200)
+        }
+    }
 
     LaunchedEffect(selectedId) {
         while (true) {
@@ -406,6 +414,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         }
     ) { Text("Включить облачное подключение") }
     if (relayClientAddress.isNotBlank()) {
+        Text(if (relayConnected) "● Облачный туннель подключён" else "○ Облачный туннель подключается или ждёт сеть", color = if (relayConnected) accent else muted)
         Text("Адрес для второго телефона:", color = muted)
         Text(relayClientAddress, color = Color.White)
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
