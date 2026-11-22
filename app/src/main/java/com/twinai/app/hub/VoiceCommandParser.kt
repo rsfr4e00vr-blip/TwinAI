@@ -10,6 +10,7 @@ internal object VoiceCommandParser {
     fun appNameFromPhrase(phrase: String): String? {
         val trimmed = phrase.trim()
         val normalized = trimmed.lowercase()
+        if (normalized in setOf("открой", "запусти", "включи")) return ""
         val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return null
         val requested = trimmed.drop(prefix.length)
             .replace(Regex("^(мне|пожалуйста)\\s+", RegexOption.IGNORE_CASE), "")
