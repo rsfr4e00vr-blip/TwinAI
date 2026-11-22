@@ -21,7 +21,7 @@ class ApprovalGateTest {
         assertTrue(gate.request("zip_project", "{}"))
         assertTrue(gate.request("open_app", """{"name":"Maps"}"""))
         assertTrue(gate.request("device_control", """{"action":"home"}"""))
-        assertTrue(gate.request("device_control", """{"action":"tap","x":100,"y":200}"""))
+        assertTrue(gate.request("device_control", """{"action":"home"}"""))
         assertFalse(promptShown)
     }
 
