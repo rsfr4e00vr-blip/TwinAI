@@ -3,6 +3,10 @@
 - Removed source references to a missing ShizukuDeviceController. Voice and agent brightness/screen-timeout commands now use NativeDeviceController and Android's public Settings API after user-granted Modify system settings access.
 - System animation-scale changes and force-stopping arbitrary apps are explicitly reported as unavailable without privileged access; TwinAI does not claim these operations succeeded.
 - Bumped app version to 0.13.0-stability / versionCode 17.
+- ApprovalGate now serializes concurrent risky tool requests and stores each decision in a request-local state object, preventing one approval from accidentally authorizing another task.
+- Imported GGUF validation now uses the selected model profile's minimum size instead of a generic 50 MB threshold.
+- Added JVM tests for approval serialization and autopilot behavior; the Android workflow now runs `:app:testDebugUnitTest` before `:app:assembleDebug`.
+- Updated the dashboard's visible version label to 0.13.0.
 
 ## 0.12.0 usability update
 - Added an in-app opt-in immersive fullscreen toggle in the main dashboard. The preference is persisted, it hides Android system bars and can be reversed from the app; transient bars remain available via system edge swipe. The selected dashboard tab is restored after Activity recreation.
