@@ -89,10 +89,8 @@ class HubVoiceService : Service() {
             return NativeDeviceController.deviceInfo()
         }
 
-        fun askForSettingsAccess(): String {
-            startActivity(NativeDeviceController.settingsPermissionIntent(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return "Открыла системное разрешение. Разреши TwinAI изменять системные настройки и повтори команду."
-        }
+        fun askForSettingsAccess(): String =
+            "Сначала открой TwinAI → Hub → «Разрешить TwinAI изменять системные настройки», выдай разрешение Android и повтори команду."
 
         val brightnessMatch = Regex("""(?:яркость|установи яркость)\s+(\d{1,3})(%)?""").find(normalized)
         if (brightnessMatch != null) {
