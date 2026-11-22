@@ -19,11 +19,11 @@ Warehouse is the single source of truth for model inference, long-term memory, c
 - `pc_master/twinai_pc.py` — Python 3.10+ CLI for Windows/Linux/macOS; uses only the standard library.
 
 ## Not yet implemented
-- TLS/HTTPS, QR pairing, Bluetooth discovery, internet/VPN relay, per-device token revocation, API request IDs, task progress/cancellation endpoints, file upload/download, PC graphical interface, and certificate pinning.
+- QR pairing, Bluetooth discovery, per-device token revocation, API request IDs, task progress/cancellation endpoints, file upload/download, PC graphical interface, and certificate pinning. Public internet relay is implemented in 0.14.0; the direct local-LAN endpoint remains plain HTTP.
 - Android bearer token currently uses app preferences; PC token is saved in the user's config directory. These are not yet backed by Android Keystore / OS credential vault.
 
 ## Security
-The current API uses plain HTTP. Use only on a trusted local network, never port-forward it to the public internet, and do not send confidential information until TLS is implemented. Pairing codes expire after five minutes and repeated failures temporarily lock pairing. Tokens can currently be revoked together from the Warehouse UI.
+The direct LAN API uses plain HTTP and should be limited to a trusted local network. For cross-network use, route through the HTTPS/WSS Cloudflare relay; never port-forward the raw HTTP port to the public internet. Pairing codes expire after five minutes and repeated failures temporarily lock pairing. Tokens can currently be revoked together from the Warehouse UI.
 
 ## Data placement
 Permanent conversations, memory, skills, projects, knowledge and model weights belong on Warehouse. Controllers retain only connection settings/credentials and short-lived UI state. Device diagnostics are read from the device being queried and are not a general-purpose copy of the Warehouse database.
