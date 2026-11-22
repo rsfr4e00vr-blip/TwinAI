@@ -59,11 +59,8 @@ class WarehouseRelayClient private constructor(
     private fun connect() {
         if (stopped || socket != null) return
         val base = workerBase.trim().trimEnd('/')
-        val wsBase = when {
-            base.startsWith("https://", true) -> "wss://" + base.substring(8)
-            base.startsWith("http://", true) -> "ws://" + base.substring(7)
-            else -> return
-        }
+        if (!base.startsWith("https://", true)) return
+        val wsBase = "wss://" + base.substring(8)
         val request = Request.Builder()
             .url("$wsBase/connect/$warehouseId")
             .header("X-TwinAI-Relay-Key", relayKey)
@@ -154,8 +151,8 @@ class WarehouseRelayClient private constructor(
         @Volatile private var active: WarehouseRelayClient? = null
 
         fun start(context: Context, workerBase: String): String {
-            require(workerBase.startsWith("https://") || workerBase.startsWith("http://")) {
-                "Адрес ретранслятора должен начинаться с https://"
+            require(workerBase.startsWith("https://", true)) {
+                "Облачный ретранслятор должен использовать защищённый адрес https://"
             }
             val prefs = context.getSharedPreferences("twinai_warehouse_relay", Context.MODE_PRIVATE)
             prefs.edit().putString("worker_base", workerBase.trim().trimEnd('/')).apply()
