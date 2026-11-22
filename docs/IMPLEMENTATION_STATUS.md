@@ -1,3 +1,9 @@
+## 0.13.0 stability work
+- Native llama.cpp JNI generation now invokes the Kotlin chat callback with completed UTF-8 chunks while generation is in progress; the final response is returned as before. JNI/NDK compilation and device timing still require CI and physical-device verification.
+- Removed source references to a missing ShizukuDeviceController. Voice and agent brightness/screen-timeout commands now use NativeDeviceController and Android's public Settings API after user-granted Modify system settings access.
+- System animation-scale changes and force-stopping arbitrary apps are explicitly reported as unavailable without privileged access; TwinAI does not claim these operations succeeded.
+- Bumped app version to 0.13.0-stability / versionCode 17.
+
 ## 0.12.0 usability update
 - Added an in-app opt-in immersive fullscreen toggle in the main dashboard. The preference is persisted, it hides Android system bars and can be reversed from the app; transient bars remain available via system edge swipe. The selected dashboard tab is restored after Activity recreation.
 - Updated app version to 0.12.0 / versionCode 16.
