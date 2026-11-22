@@ -92,6 +92,7 @@ class WarehouseRelayClient private constructor(
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (socket === webSocket) socket = null
+                connected = false
                 reconnect()
             }
         })
