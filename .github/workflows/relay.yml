@@ -1,0 +1,34 @@
+name: Validate TwinAI Cloud Relay
+
+on:
+  push:
+    branches: ["twinai-cloud-relay-*"]
+  pull_request:
+    branches: [main]
+    paths:
+      - "cloud-relay/**"
+      - ".github/workflows/relay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloud-relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cloud-relay/package-lock.json
+      - name: Install dependencies
+        run: npm install
+      - name: Check Worker JavaScript syntax
+        run: node --check src/index.js
+      - name: Bundle and validate Cloudflare Worker
+        run: npx wrangler deploy --dry-run
