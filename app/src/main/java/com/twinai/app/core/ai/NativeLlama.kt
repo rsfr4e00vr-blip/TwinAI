@@ -1,21 +1,28 @@
 package com.twinai.app.core.ai
 
 import java.io.File
+import java.util.function.Consumer
 
 /** Single active llama.cpp model. All JNI operations are serialized across instances. */
 class NativeLlama(private val modelFile: File, private val contextSize: Int = 2048) : TextModel {
     override val label: String get() = "llama.cpp native · ${modelFile.name}"
+
     companion object {
         @Volatile private var libraryLoaded = false
         @Volatile private var loadedModelPath: String? = null
         private val runtimeLock = Any()
+
         @Synchronized private fun ensureLibrary() {
-            if (!libraryLoaded) { System.loadLibrary("twinai_native"); libraryLoaded = true }
+            if (!libraryLoaded) {
+                System.loadLibrary("twinai_native")
+                libraryLoaded = true
+            }
         }
     }
+
     private external fun loadModel(path: String, contextSize: Int): Boolean
     private external fun isLoaded(): Boolean
-    private external fun generate(prompt: String, maxTokens: Int): String
+    private external fun generate(prompt: String, maxTokens: Int, onChunk: Consumer<String>): String
     private external fun unload()
 
     override fun isReady(): Boolean = synchronized(runtimeLock) {
@@ -28,18 +35,27 @@ class NativeLlama(private val modelFile: File, private val contextSize: Int = 20
             loadModel(path, contextSize).also { if (it) loadedModelPath = path }
         }.getOrDefault(false)
     }
+
     override fun complete(messages: List<ChatMessage>, onToken: (String) -> Unit): String =
         synchronized(runtimeLock) {
             check(isReady()) { "Локальная GGUF-модель не загружена: ${modelFile.name}" }
             val prompt = buildString {
-                messages.forEach { append("<|im_start|>").append(it.role).append('\n').append(it.content).append("<|im_end|>\n") }
-                append("<|im_start|>assistant\n")
+                messages.forEach {
+                    append("<|im_start|>").append(it.role).append('\\n')
+                        .append(it.content).append("<|im_end|>\\n")
+                }
+                append("<|im_start|>assistant\\n")
             }
-            generate(prompt, 512).also { if (it.isNotEmpty()) onToken(it) }
+            generate(prompt, 512, Consumer { chunk -> if (chunk.isNotEmpty()) onToken(chunk) })
         }
+
     fun close() = synchronized(runtimeLock) {
-        runCatching { ensureLibrary(); if (loadedModelPath == modelFile.absolutePath && isLoaded()) {
-            unload(); loadedModelPath = null
-        } }
+        runCatching {
+            ensureLibrary()
+            if (loadedModelPath == modelFile.absolutePath && isLoaded()) {
+                unload()
+                loadedModelPath = null
+            }
+        }
     }
 }
