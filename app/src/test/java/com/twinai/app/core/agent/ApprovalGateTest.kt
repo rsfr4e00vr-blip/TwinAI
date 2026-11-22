@@ -20,7 +20,7 @@ class ApprovalGateTest {
         assertTrue(gate.request("write_file", """{"path":"notes.txt"}"""))
         assertTrue(gate.request("zip_project", "{}"))
         assertTrue(gate.request("open_app", """{"name":"Maps"}"""))
-        assertTrue(gate.request("device_control", """{"action":"read_screen"}"""))
+        assertTrue(gate.request("device_control", """{"action":"home"}"""))
         assertTrue(gate.request("device_control", """{"action":"tap","x":100,"y":200}"""))
         assertFalse(promptShown)
     }
@@ -34,7 +34,7 @@ class ApprovalGateTest {
         val executor = Executors.newSingleThreadExecutor()
         try {
             val pending = executor.submit<Boolean> {
-                gate.request("device_control", """{"action":"home"}""")
+                gate.request("device_control", """{"action":"tap","x":100,"y":200}""")
             }
             assertEquals("device_control", requests.poll(2, TimeUnit.SECONDS)?.tool)
             gate.answer(true)
