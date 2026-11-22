@@ -69,7 +69,11 @@ private fun executeNativeDeviceAction(context: Context, action: String, args: JS
                 NativeDeviceController.setScreenTimeout(context, milliseconds)
                 "Таймаут экрана установлен: ${milliseconds / 1000} секунд"
             }
-            "system_animation_scale" -> error("Android не предоставляет обычным приложениям API для изменения системной скорости анимации. Эта функция требует привилегированного доступа и не встроена.")
+            "system_animation_scale" -> {
+                val scale = args.optDouble("value", -1.0).toFloat()
+                NativeDeviceController.setAnimationScale(context, scale)
+                "Системная скорость анимации установлена: $scale"
+            }
             "system_force_stop_app" -> error("Android запрещает обычным приложениям принудительно останавливать другие приложения. Используй системные настройки или меню последних приложений.")
             else -> error("Неизвестное действие управления устройством: $action")
         }
