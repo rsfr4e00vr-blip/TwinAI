@@ -33,6 +33,7 @@ After deploy, Cloudflare prints a URL such as `https://twinai-relay.<account>.wo
 ## Security and limits
 
 - All public transport is HTTPS/WSS. The relay key is random and stored in the Warehouse app's private preferences. The existing six-digit pairing code and per-device bearer token are still validated by the Warehouse itself.
+- This is encryption in transit, not end-to-end encryption: the Cloudflare Worker can access request/response contents and bearer tokens while forwarding them. Payloads are not intentionally persisted by this Worker. Use a relay you control and do not send highly sensitive data through an infrastructure provider you do not trust.
 - The relay does not store chat messages, model files, memory, or request payloads. Requests are forwarded live and held only in memory while in flight.
 - The Warehouse phone must stay powered, online, and allowed to run its foreground service. Android battery restrictions can interrupt it.
 - Cloudflare Worker/Durable Object usage limits and account billing apply. Long-running model tasks may hit platform request-duration limits; test with your account and model before relying on very long jobs.
