@@ -3,6 +3,7 @@
 #include <vector>
 #include <mutex>
 #include <cstring>
+#include <cstdint>
 #include <thread>
 #include <algorithm>
 #include <android/log.h>
@@ -39,6 +40,7 @@ static jstring utf8_to_jstring(JNIEnv *env, const std::string &value) {
             utf16.push_back((jchar)(0xDC00 + (cp & 0x3FF)));
         }
     }
+    if (utf16.empty()) return env->NewStringUTF("");
     return env->NewString(utf16.data(), (jsize)utf16.size());
 }
 
