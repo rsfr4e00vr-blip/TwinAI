@@ -39,8 +39,8 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
     private fun autopilotCanRunWithoutPrompt(tool: String, args: String): Boolean {
         if (tool == "write_file" || tool == "zip_project" || tool == "open_app") return true
         if (tool != "device_control") return false
-        val action = Regex("\\"action\\"\\\\s*:\\\\s*\\"([^\\"]+)\\"")
-            .find(args)?.groupValues?.getOrNull(1) ?: return false
+        val action = args.substringAfter("\"action\"", "").substringAfter(':', "").trim()
+            .removePrefix("\"").substringBefore('"').takeIf { it.isNotBlank() } ?: return false
         return action in setOf(
             "read_screen", "find_text", "system_info", "system_brightness_read",
             "back", "home", "recents", "notifications", "scroll_up", "scroll_down"
