@@ -229,7 +229,7 @@ fun DevicesTab(context: Context) {
             }
             if (role == "master") MasterPanel(context, core) { info = it } else ClientPanel(context, client) { info = it }
             if (info.isNotBlank()) Text(info, color = muted)
-            Text("Связь идёт по HTTP в локальной сети без шифрования — используйте только домашний/доверенный Wi-Fi.", color = Color(0xFFE0B86B), style = MaterialTheme.typography.bodySmall)
+            Text("Можно подключаться через Wi-Fi, мобильный интернет 4G/5G, точку доступа или VPN. Для доступа через интернет укажи HTTPS-адрес шлюза либо VPN-IP Склада. Не открывай обычный HTTP-порт в публичный интернет.", color = Color(0xFFE0B86B), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -405,11 +405,11 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
 private fun ClientPanel(context: Context, client: MasterClient, say: (String) -> Unit) {
     var host by remember { mutableStateOf(client.host) }
     var code by remember { mutableStateOf("") }
-    var discoveryStatus by remember { mutableStateOf("Поиск доступен в одной Wi-Fi-сети") }
+    var discoveryStatus by remember { mutableStateOf("Автопоиск работает в одной локальной Wi-Fi-сети. Для мобильного интернета введи внешний HTTPS-адрес или VPN-IP.") }
     var paired by remember { mutableStateOf(client.paired) }
     val discovery = remember { WarehouseDiscovery(context) }
     val startDiscovery = {
-        discoveryStatus = "Ищу TwinAI Warehouse в локальной сети…"
+        discoveryStatus = "Ищу TwinAI Warehouse в локальной Wi-Fi-сети…"
         discovery.start(onFound = { address, foundPort, name ->
             host = address
             client.host = address
@@ -421,14 +421,14 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
         if (!paired) {
             startDiscovery()
             delay(7000)
-            if (discoveryStatus == "Ищу TwinAI Warehouse в локальной сети…") {
-                discoveryStatus = "Склад не найден. Проверь, что оба телефона подключены к одной Wi-Fi-сети."
+            if (discoveryStatus == "Ищу TwinAI Warehouse в локальной Wi-Fi-сети…") {
+                discoveryStatus = "Автопоиск не нашёл Склад. Если телефоны в разных сетях, введи VPN-IP или внешний HTTPS-адрес."
             }
         }
     }
     DisposableEffect(discovery) { onDispose { discovery.stop() } }
-    OutlinedTextField(value = host, onValueChange = { host = it }, modifier = Modifier.fillMaxWidth(), label = { Text("IP или имя телефона-Склада") })
-    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { startDiscovery() }) { Text("Найти Склад автоматически по Wi-Fi") }
+    OutlinedTextField(value = host, onValueChange = { host = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("IP, VPN-IP или HTTPS-адрес Склада") }, placeholder = { Text("192.168.1.10 или https://warehouse.example.com") })
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { startDiscovery() }) { Text("Найти Склад автоматически в Wi-Fi") }
     Text(discoveryStatus, color = muted, style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(
         value = code,
