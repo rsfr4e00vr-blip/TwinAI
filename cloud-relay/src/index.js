@@ -56,7 +56,7 @@ export class WarehouseTunnel {
 
   async connect(request, url) {
     if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket required", { status: 426 });
-    const supplied = url.searchParams.get("key") || "";
+    const supplied = request.headers.get("x-twinai-relay-key") || "";
     if (supplied.length < 32) return new Response("Invalid relay key", { status: 403 });
     const keyHash = await sha256(supplied);
     const saved = await this.state.storage.get("relayKeyHash");
