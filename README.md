@@ -1,8 +1,8 @@
 # TwinAI — Local-first Android AI Agent
 
-**Current development: 0.12.0 standalone update (Android device validation still required)**
+**Current development: 0.13.0 stability update (Android device validation still required)**
 
-**Stage 7 · version 0.12.0 (standalone update)**
+**Stage 8 · version 0.13.0 (stability update)**
 
 Один установленный APK TwinAI поддерживает обе роли: телефон-Склад (Master) хранит и запускает интеллект, память, проекты и инструменты; второй телефон с тем же TwinAI (Client) подключается к нему. Отдельные приложения-компаньоны, Shizuku, ADB или PocketPal не нужны. На обоих телефонах используется одно приложение; сетевое сопряжение выполняется через встроенный экран Devices.
 
@@ -114,3 +114,11 @@ Accessibility controls are enabled directly in Android settings and include navi
 - Подпись главного экрана исправлена: локальная модель работает внутри TwinAI; внешний `llama-server` остаётся резервным вариантом.
 - Один APK поддерживает роль Warehouse/Master и Client без установки сторонних приложений-компаньонов. Системные разрешения и включение Accessibility по-прежнему подтверждаются самим Android.
 - Выбранная вкладка восстанавливается после пересоздания Activity/поворота экрана. Это исходное изменение UI; сборка CI и проверка на реальном Android-устройстве обязательны перед выпуском.
+
+
+## TwinAI 0.13.0 — stability work in progress
+
+- Native llama.cpp JNI generation now forwards completed UTF-8 text chunks to the chat callback instead of waiting for the entire response. Runtime streaming still requires CI and physical-device verification.
+- Brightness and screen-timeout voice/agent controls use TwinAI's built-in Android Settings API. They require the user to grant Modify system settings. No Shizuku app or Shizuku API is used.
+- System animation-scale changes and force-stopping other apps are explicitly unsupported without privileged ADB/Shizuku/root access; TwinAI reports this instead of pretending the action succeeded.
+- Fixed duplicate manifest query declarations and reviewed missing Shizuku bridge references.

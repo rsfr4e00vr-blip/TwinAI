@@ -51,7 +51,12 @@ class MasterService : Service() {
         else startForeground(1, n)
         holdCpuWhileServerRuns()
         val server = MasterServer.current ?: MasterServer(applicationContext, TwinCore.get(this)).also { MasterServer.current = it }
-        runCatching { server.start() }
+        runCatching {
+            server.start()
+            // Create a short-lived one-time code automatically so pairing needs no extra
+            // "generate code" step after starting the Warehouse.
+            if (server.pairingCode == null) server.newPairingCode()
+        }
         return START_STICKY
     }
 

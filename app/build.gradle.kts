@@ -11,8 +11,8 @@ android {
         applicationId = "com.twinai.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.12.0-standalone"
+        versionCode = 17
+        versionName = "0.13.0-stability"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake { cppFlags += listOf("-std=c++17", "-O3") }
@@ -50,5 +50,6 @@ dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("commons-io:commons-io:2.18.0")
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

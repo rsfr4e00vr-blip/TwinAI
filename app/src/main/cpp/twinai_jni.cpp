@@ -3,12 +3,61 @@
 #include <vector>
 #include <mutex>
 #include <cstring>
+#include <cstdint>
 #include <thread>
 #include <algorithm>
 #include <android/log.h>
 #include "llama.h"
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "TwinAI", __VA_ARGS__)
+static jstring utf8_to_jstring(JNIEnv *env, const std::string &value) {
+    std::vector<jchar> utf16;
+    for (size_t i = 0; i < value.size();) {
+        const unsigned char b0 = (unsigned char)value[i];
+        uint32_t cp = 0xFFFD;
+        size_t count = 1;
+        if (b0 < 0x80) { cp = b0; count = 1; }
+        else if ((b0 & 0xE0) == 0xC0 && i + 1 < value.size()) {
+            const unsigned char b1 = (unsigned char)value[i + 1];
+            if ((b1 & 0xC0) == 0x80) { cp = ((b0 & 0x1F) << 6) | (b1 & 0x3F); count = 2; }
+        } else if ((b0 & 0xF0) == 0xE0 && i + 2 < value.size()) {
+            const unsigned char b1 = (unsigned char)value[i + 1], b2 = (unsigned char)value[i + 2];
+            if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80) {
+                cp = ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F); count = 3;
+            }
+        } else if ((b0 & 0xF8) == 0xF0 && i + 3 < value.size()) {
+            const unsigned char b1 = (unsigned char)value[i + 1], b2 = (unsigned char)value[i + 2], b3 = (unsigned char)value[i + 3];
+            if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80 && (b3 & 0xC0) == 0x80) {
+                cp = ((b0 & 0x07) << 18) | ((b1 & 0x3F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F); count = 4;
+            }
+        }
+        i += count;
+        if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) cp = 0xFFFD;
+        if (cp <= 0xFFFF) utf16.push_back((jchar)cp);
+        else {
+            cp -= 0x10000;
+            utf16.push_back((jchar)(0xD800 + (cp >> 10)));
+            utf16.push_back((jchar)(0xDC00 + (cp & 0x3FF)));
+        }
+    }
+    if (utf16.empty()) return env->NewStringUTF("");
+    return env->NewString(utf16.data(), (jsize)utf16.size());
+}
+
+static size_t complete_utf8_prefix(const std::string &s) {
+    size_t i = 0;
+    while (i < s.size()) {
+        const unsigned char b = (unsigned char)s[i];
+        size_t n = b < 0x80 ? 1 : ((b & 0xE0) == 0xC0 ? 2 : ((b & 0xF0) == 0xE0 ? 3 : ((b & 0xF8) == 0xF0 ? 4 : 1)));
+        if (i + n > s.size()) break;
+        bool valid = true;
+        for (size_t j = 1; j < n; ++j) if (((unsigned char)s[i + j] & 0xC0) != 0x80) valid = false;
+        if (!valid) n = 1;
+        i += n;
+    }
+    return i;
+}
+
 static std::mutex g_mutex;
 static llama_model * g_model = nullptr;
 static llama_context * g_ctx = nullptr;
@@ -53,7 +102,7 @@ Java_com_twinai_app_core_ai_NativeLlama_isLoaded(JNIEnv *, jobject) {
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_twinai_app_core_ai_NativeLlama_generate(JNIEnv *env, jobject, jstring jprompt, jint max_tokens) {
+Java_com_twinai_app_core_ai_NativeLlama_generate(JNIEnv *env, jobject, jstring jprompt, jint max_tokens, jobject callback) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_model || !g_ctx || !g_sampler) return env->NewStringUTF("[TwinAI: модель не загружена]");
     const char *prompt = env->GetStringUTFChars(jprompt, nullptr);
@@ -79,17 +128,35 @@ Java_com_twinai_app_core_ai_NativeLlama_generate(JNIEnv *env, jobject, jstring j
         if (llama_decode(g_ctx, batch) != 0) return env->NewStringUTF("[TwinAI: ошибка обработки prompt]");
     }
     std::string output;
+    std::string pending;
+    jclass consumerClass = callback ? env->GetObjectClass(callback) : nullptr;
+    jmethodID acceptMethod = consumerClass ? env->GetMethodID(consumerClass, "accept", "(Ljava/lang/Object;)V") : nullptr;
     std::vector<char> piece(8192);
     for (int i = 0; i < max_tokens && tokens.size() + (size_t)i < g_context_size - 1; ++i) {
         llama_token id = llama_sampler_sample(g_sampler, g_ctx, -1);
         if (llama_vocab_is_eog(vocab, id)) break;
         llama_sampler_accept(g_sampler, id);
         int len = llama_token_to_piece(vocab, id, piece.data(), (int)piece.size(), 0, true);
-        if (len > 0) output.append(piece.data(), (size_t)len);
+        if (len > 0) {
+            output.append(piece.data(), (size_t)len);
+            pending.append(piece.data(), (size_t)len);
+            const size_t ready = complete_utf8_prefix(pending);
+            if (ready > 0 && acceptMethod) {
+                jstring chunk = utf8_to_jstring(env, pending.substr(0, ready));
+                if (chunk) { env->CallVoidMethod(callback, acceptMethod, chunk); env->DeleteLocalRef(chunk); }
+                pending.erase(0, ready);
+                if (env->ExceptionCheck()) break;
+            }
+        }
         llama_batch next_batch = llama_batch_get_one(&id, 1);
         if (llama_decode(g_ctx, next_batch) != 0) break;
     }
-    return env->NewStringUTF(output.c_str());
+    if (!pending.empty() && acceptMethod && !env->ExceptionCheck()) {
+        jstring chunk = utf8_to_jstring(env, pending);
+        if (chunk) { env->CallVoidMethod(callback, acceptMethod, chunk); env->DeleteLocalRef(chunk); }
+    }
+    if (consumerClass) env->DeleteLocalRef(consumerClass);
+    return utf8_to_jstring(env, output);
 }
 
 extern "C" JNIEXPORT void JNICALL
