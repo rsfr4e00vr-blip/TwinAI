@@ -239,6 +239,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     var url by remember { mutableStateOf(core.modelUrl) }
     var autopilot by remember { mutableStateOf(core.gate.autopilot) }
     var code by remember { mutableStateOf<String?>(MasterServer.current?.pairingCode) }
+    var serverAddress by remember { mutableStateOf(MasterServer.localIp()?.let { "$it:8765" } ?: "Поиск адреса…") }
     var selectedId by remember { mutableStateOf(core.selectedModelId) }
     var installed by remember { mutableStateOf(ModelDownloader.isDownloaded(context, selectedId)) }
     var downloadBusy by remember { mutableStateOf(false) }
@@ -246,6 +247,10 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
 
     LaunchedEffect(selectedId) {
         while (true) {
+            MasterServer.current?.let { server ->
+                code = server.pairingCode
+                serverAddress = MasterServer.localIp()?.let { "$it:${server.port}" } ?: "Адрес пока не определён"
+            }
             if (!installed && !downloadBusy) {
                 val check = withContext(Dispatchers.IO) {
                     runCatching { ModelDownloader.refreshDownload(context, selectedId) }
@@ -366,8 +371,9 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         Text("Добавить документ в базу знаний (txt, md, код)")
     }
     Button(modifier = Modifier.fillMaxWidth(), onClick = {
-        context.startForegroundService(Intent(context, MasterService::class.java)); say("Сервер запускается на порту 8765…")
-    }) { Text("Запустить сервер Склада (работа с выключенным экраном)") }
+        context.startForegroundService(Intent(context, MasterService::class.java))
+        say("Запускаю Склад. Код привязки появится автоматически.")
+    }) { Text("Запустить Склад и создать код автоматически") }
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
         context.startService(Intent(context, MasterService::class.java).setAction(MasterService.ACTION_STOP)); say("Сервер остановлен")
     }) { Text("Остановить") }
@@ -378,7 +384,18 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
             say("Адрес: ${MasterServer.localIp() ?: "?"}:${server.port} · код действует 5 минут · устройств: ${server.pairedCount()}")
         }
     }) { Text("Показать код привязки") }
-    code?.let { Text(it, color = accent, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold) }
+    if (MasterServer.current?.running == true) {
+        Text("Адрес Склада: $serverAddress", color = Color.White, fontWeight = FontWeight.Medium)
+        code?.let { activeCode ->
+            Text("Одноразовый код привязки · действует 5 минут", color = muted, style = MaterialTheme.typography.bodySmall)
+            Text(activeCode, color = accent, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+        } ?: Text("Создаю код привязки…", color = muted)
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("TwinAI Warehouse", "$serverAddress\nКод: ${code ?: "обновляется"}"))
+            say("Адрес и код скопированы.")
+        }) { Text("Скопировать адрес и код") }
+    }
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { MasterServer.current?.revokeAll(); say("Все привязанные устройства отключены") }) {
         Text("Отозвать все устройства")
     }
