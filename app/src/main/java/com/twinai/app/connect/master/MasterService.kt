@@ -42,7 +42,7 @@ class MasterService : Service() {
     private fun masterNotification(status: String): Notification {
         val builder = NotificationCompat.Builder(this, "twinai_master")
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("TwinAI Master работает")
+            .setContentTitle("TwinAI — Склад")
             .setContentText(status)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -100,7 +100,9 @@ class MasterService : Service() {
         holdCpuWhileServerRuns()
         val server = MasterServer.current ?: MasterServer(applicationContext, TwinCore.get(this)).also { MasterServer.current = it }
         runCatching {
-            server.start()
+            server.start { state ->
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, masterNotification(state))
+            }
             // Create a short-lived one-time code automatically so pairing needs no extra
             // "generate code" step after starting the Warehouse.
             if (server.pairingCode == null) server.newPairingCode()
