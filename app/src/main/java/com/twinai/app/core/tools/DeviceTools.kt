@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import com.twinai.app.core.agent.AgentTool
 import com.twinai.app.core.agent.ToolResult
+import com.twinai.app.hub.AppNameMatcher
 import com.twinai.app.hub.HubAccessibilityService
 import com.twinai.app.hub.NativeDeviceController
 import org.json.JSONObject
@@ -34,8 +35,8 @@ class ListAppsTool(private val context: Context) : AgentTool {
 
 class OpenAppTool(private val context: Context) : AgentTool {
     override val name = "open_app"
-    override val description = """open_app {"name":"Telegram"} — открыть установленное приложение по названию (в Autopilot обычный запуск без лишнего запроса)"""
-    override val requiresApproval = true
+    override val description = """open_app {"name":"Telegram"} — открыть установленное приложение по названию, допуская небольшую ошибку распознавания; неоднозначные совпадения отклоняются"""
+    override val requiresApproval = false
     override suspend fun execute(input: String): ToolResult {
         val label = jsonArgs(input).optString("name").trim()
         if (label.isBlank()) return ToolResult(false, "Не указано название приложения")
@@ -43,14 +44,19 @@ class OpenAppTool(private val context: Context) : AgentTool {
         val matches = pm.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL
         )
-        val target = matches.firstOrNull { it.loadLabel(pm).toString().equals(label, ignoreCase = true) }
-            ?: matches.firstOrNull { it.loadLabel(pm).toString().contains(label, ignoreCase = true) }
-            ?: return ToolResult(false, "Приложение «$label» не найдено")
-        val launch = pm.getLaunchIntentForPackage(target.activityInfo.packageName)
-            ?: return ToolResult(false, "Не удалось получить Intent")
+        val candidates = matches.mapNotNull { info ->
+            val appLabel = info.loadLabel(pm)?.toString()?.trim().orEmpty()
+            val packageName = info.activityInfo?.packageName.orEmpty()
+            if (appLabel.isBlank() || packageName.isBlank()) null
+            else AppNameMatcher.Candidate(appLabel, packageName)
+        }.distinctBy { it.packageName }
+        val match = AppNameMatcher.find(label, candidates)
+            ?: return ToolResult(false, "Не найдено однозначное совпадение для «$label». Уточни название приложения.")
+        val launch = pm.getLaunchIntentForPackage(match.packageName)
+            ?: return ToolResult(false, "Не удалось получить Intent для ${match.label}")
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launch)
-        return ToolResult(true, "Открываю ${target.loadLabel(pm)}")
+        return ToolResult(true, "Открываю ${match.label}")
     }
 }
 

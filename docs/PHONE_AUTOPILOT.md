@@ -1,6 +1,6 @@
 # TwinAI phone autopilot
 
-TwinAI can run bounded multi-step tasks through Android Accessibility after the owner enables its Accessibility service.
+TwinAI can run bounded multi-step tasks through Android Accessibility after the owner enables its Accessibility service. The agent reads visible text/content descriptions plus available clickable roles and view IDs exposed by Accessibility, then reasons over that structured text with the configured language model.
 
 ## Execution loop
 
@@ -26,4 +26,4 @@ The accessibility bridge refuses to enter Android password fields. The agent mus
 
 ## Current limitations
 
-This is accessibility-driven automation, not unrestricted remote control. It works best in apps and websites whose controls expose readable labels to Android Accessibility. It does not yet provide general visual understanding of arbitrary canvas-only interfaces, solve captchas, bypass app security, or guarantee that every third-party app exposes its controls. Physical microphone/speaker behavior and cross-phone networking require separate device testing.
+This is accessibility-driven automation, not unrestricted remote control. Screen analysis currently uses the Accessibility node tree, not screenshot-based computer vision; image-only and canvas-rendered content may not be understood. It does not solve captchas, bypass app security, or guarantee that every third-party app exposes its controls. Physical microphone/speaker behavior and cross-phone networking require separate device testing.

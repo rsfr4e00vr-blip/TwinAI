@@ -19,7 +19,7 @@ Warehouse is the single source of truth for model inference, long-term memory, c
 - `pc_master/twinai_pc.py` — Python 3.10+ CLI for Windows/Linux/macOS; uses only the standard library.
 
 ## Not yet implemented
-- QR pairing, Bluetooth discovery, per-device token revocation, API request IDs, task progress/cancellation endpoints, file upload/download, PC graphical interface, and certificate pinning. Public internet relay is implemented in 0.14.0; the direct local-LAN endpoint remains plain HTTP.
+- QR pairing, automatic Bluetooth discovery/RFCOMM transport, per-device token revocation, API request IDs, task progress/cancellation endpoints, file upload/download, PC graphical interface, and certificate pinning. Public internet relay is implemented in 0.14.0; the direct local-LAN endpoint remains plain HTTP.\n- On compatible Android devices, Bluetooth tethering (PAN) may provide an IP network path: enable Bluetooth tethering on the Warehouse, pair/connect the Client in Android settings, then enter the Warehouse's Bluetooth-PAN IP and port 8765 manually. This is network tethering, not native TwinAI Bluetooth pairing/discovery, and requires physical-device verification.
 - Android bearer token currently uses app preferences; PC token is saved in the user's config directory. These are not yet backed by Android Keystore / OS credential vault.
 
 ## Security

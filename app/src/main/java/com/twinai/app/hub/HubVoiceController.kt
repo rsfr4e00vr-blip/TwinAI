@@ -110,9 +110,14 @@ class HubVoiceController(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
             PackageManager.MATCH_ALL
         )
-        val target = matches.firstOrNull { it.loadLabel(pm).toString().equals(label, ignoreCase = true) }
-            ?: matches.firstOrNull { it.loadLabel(pm).toString().contains(label, ignoreCase = true) }
-        val launch = target?.activityInfo?.let { pm.getLaunchIntentForPackage(it.packageName) } ?: return false
+        val candidates = matches.mapNotNull { info ->
+            val actualLabel = info.loadLabel(pm)?.toString()?.trim().orEmpty()
+            val packageName = info.activityInfo?.packageName.orEmpty()
+            if (actualLabel.isBlank() || packageName.isBlank()) null
+            else AppNameMatcher.Candidate(actualLabel, packageName)
+        }.distinctBy { it.packageName }
+        val match = AppNameMatcher.find(label, candidates) ?: return false
+        val launch = pm.getLaunchIntentForPackage(match.packageName) ?: return false
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         app.startActivity(launch)
         return true

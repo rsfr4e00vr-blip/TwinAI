@@ -182,20 +182,27 @@ class HubAccessibilityService : AccessibilityService() {
         return try {
             val lines = mutableListOf<String>()
             fun walk(node: AccessibilityNodeInfo) {
-                if (lines.size >= 45) return
+                if (lines.size >= 55) return
                 if (node.isVisibleToUser && !node.isPassword) {
                     val text = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
-                    if (text.isNotBlank() && text !in lines) lines += text.take(160)
+                    val viewId = runCatching { node.viewIdResourceName?.substringAfterLast('/') }.getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                    val role = if (node.isClickable) {
+                        node.className?.toString()?.substringAfterLast('.')?.let { "[$it]" } ?: "[clickable]"
+                    } else ""
+                    val line = listOf(role, text.take(140), viewId?.let { "id:$it" }.orEmpty())
+                        .filter { it.isNotBlank() }.joinToString(" ")
+                    if (line.isNotBlank() && line !in lines) lines += line
                 }
                 for (i in 0 until node.childCount) {
                     val child = node.getChild(i) ?: continue
                     walk(child)
                     child.recycle()
-                    if (lines.size >= 45) break
+                    if (lines.size >= 55) break
                 }
             }
             walk(root)
-            if (lines.isEmpty()) "На экране нет доступного для чтения текста" else lines.joinToString(". ").take(3500)
+            if (lines.isEmpty()) "На экране нет доступного для чтения текста или элементов" else lines.joinToString("\n").take(4200)
         } finally { root.recycle() }
     }
 
