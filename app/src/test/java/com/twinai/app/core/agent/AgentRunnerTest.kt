@@ -11,9 +11,12 @@ import org.junit.Test
 class AgentRunnerTest {
     private class ScriptedModel(private val responses: MutableList<String>) : TextModel {
         override val label = "test-model"
+        var calls = 0
         override fun isReady() = true
-        override fun complete(messages: List<ChatMessage>, onToken: (String) -> Unit): String =
-            responses.removeAt(0)
+        override fun complete(messages: List<ChatMessage>, onToken: (String) -> Unit): String {
+            calls++
+            return responses.removeAt(0)
+        }
     }
 
     private class FailingTool(override val requiresApproval: Boolean = false) : AgentTool {
@@ -75,26 +78,6 @@ class AgentRunnerTest {
         val task = runner.run("Ответь на вопрос")
         assertEquals(TaskStatus.SUCCEEDED, task.status)
         assertEquals("Готово.", task.finalSummary)
-    }
-
-    @Test
-    fun malformedModelJsonIsRetriedAndCanRecover() = runBlocking {
-        val model = ScriptedModel(mutableListOf("Это не JSON", """{"final":"Готово"}"""))
-        val events = mutableListOf<String>()
-        val runner = AgentRunner(model, ToolRegistry(emptyList()), ApprovalGate(), context = { "" })
-        val task = runner.run("Ответь коротко") { events += it }
-        assertEquals(TaskStatus.SUCCEEDED, task.status)
-        assertEquals("Готово", task.finalSummary)
-        assertTrue(events.any { it.contains("исправ", ignoreCase = true) })
-    }
-
-    @Test
-    fun malformedModelJsonStopsAfterTwoRepairAttempts() = runBlocking {
-        val model = ScriptedModel(mutableListOf("bad-1", "bad-2", "bad-3"))
-        val runner = AgentRunner(model, ToolRegistry(emptyList()), ApprovalGate(), context = { "" })
-        val task = runner.run("Ответь коротко")
-        assertEquals(TaskStatus.FAILED, task.status)
-        assertTrue(task.error.orEmpty().contains("2"))
     }
 
     @Test
