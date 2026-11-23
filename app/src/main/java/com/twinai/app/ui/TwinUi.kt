@@ -63,6 +63,7 @@ fun ChatTab(context: Context) {
     val core = remember { TwinCore.get(context) }
     val client = remember { MasterClient(context) }
     val isClient = core.role == "client"
+    val agentModePrefs = remember { context.getSharedPreferences("twinai_chat_ui", Context.MODE_PRIVATE) }
     val msgs = remember { mutableStateListOf<Msg>() }
     var skillName by remember { mutableStateOf("") }
     var skillBody by remember { mutableStateOf("") }
@@ -80,7 +81,8 @@ fun ChatTab(context: Context) {
     }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var agentMode by remember { mutableStateOf(false) }
+    // Agent mode is the default so a command is treated as an action request, not merely chat.
+    var agentMode by remember { mutableStateOf(agentModePrefs.getBoolean("agent_mode", true)) }
     var speak by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<ApprovalGate.Request?>(null) }
     val tts = remember { mutableStateOf<TextToSpeech?>(null) }
@@ -120,7 +122,10 @@ fun ChatTab(context: Context) {
             }) { Text("Сохранить навык на Складе") }
             if (skillStatus.isNotBlank()) Text(skillStatus, color = muted)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = agentMode, onCheckedChange = { agentMode = it })
+                Switch(checked = agentMode, onCheckedChange = {
+                    agentMode = it
+                    agentModePrefs.edit().putBoolean("agent_mode", it).apply()
+                })
                 Spacer(Modifier.width(8.dp)); Text("Режим агента (инструменты)", color = muted)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -480,6 +485,8 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
     var code by remember { mutableStateOf("") }
     var discoveryStatus by remember { mutableStateOf("Можно подключиться локально по Wi-Fi или через облачный адрес https://...workers.dev/api/ID. Облачный адрес работает через мобильный интернет, hotspot и Wi-Fi.") }
     var paired by remember { mutableStateOf(client.paired) }
+    var syncStatus by remember { mutableStateOf("") }
+    var autoSyncAttempted by remember { mutableStateOf(false) }
     var connectionStatus by remember {
         mutableStateOf(if (client.paired) "Привязка сохранена · проверяю доступность Склада…" else "Не привязано")
     }
@@ -512,6 +519,13 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
                     val result = withContext(Dispatchers.IO) { runCatching { client.status() } }
                     connectionStatus = result.fold(
                         { status ->
+                            if (!autoSyncAttempted) {
+                                autoSyncAttempted = true
+                                val sync = withContext(Dispatchers.IO) {
+                                    runCatching { client.syncLearnedDataToWarehouse(TwinCore.get(context)).summary() }
+                                }
+                                syncStatus = sync.getOrElse { "Автосинхронизация обучения не удалась: ${it.message}" }
+                            }
                             val model = status.optString("model", "модель неизвестна")
                             val ready = if (status.optBoolean("modelReady")) "готова" else "не загружена"
                             "● Склад на связи · ИИ: $model · $ready · проверено сейчас"
@@ -530,6 +544,7 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
     OutlinedTextField(value = host, onValueChange = { host = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("IP, VPN-IP или HTTPS-адрес Склада") }, placeholder = { Text("192.168.1.10 или https://...workers.dev/api/ID") })
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { startDiscovery() }) { Text("Найти Склад автоматически в Wi-Fi") }
     Text(discoveryStatus, color = muted, style = MaterialTheme.typography.bodySmall)
+    Text("Bluetooth: сначала создай пару телефонов в системных настройках. На телефоне-Складе включи Bluetooth-модем/тетеринг. Затем подключись к адресу интерфейса bnep на Складе (его видно в списке IP в панели Склада), порт 8765. Автоматический поиск по Bluetooth здесь пока не реализован.", color = muted, style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(
         value = code,
         onValueChange = { code = it.filter(Char::isDigit).take(6) },
@@ -573,6 +588,19 @@ private fun ClientPanel(context: Context, client: MasterClient, say: (String) ->
             }
         }
     ) { Text("Проверить связь") }
+    Button(
+        enabled = paired,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            syncStatus = "Передаю обучение на Склад…"
+            thread {
+                val result = runCatching { client.syncLearnedDataToWarehouse(TwinCore.get(context)).summary() }
+                ui { syncStatus = result.getOrElse { "Синхронизация не завершена: ${it.message ?: "ошибка сети"}" } }
+            }
+        }
+    ) { Text("Синхронизировать обучение на Склад") }
+    if (syncStatus.isNotBlank()) Text(syncStatus, color = muted, style = MaterialTheme.typography.bodySmall)
+    Text("Передаются заметки, документы базы знаний, обученные навыки и факты профиля. Ничего на Складе не удаляется. Повторная синхронизация безопасна.", color = muted, style = MaterialTheme.typography.bodySmall)
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
         client.unpair()
         paired = false

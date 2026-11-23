@@ -84,7 +84,7 @@ private fun Dashboard(context: android.content.Context) {
                 }
             }
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Overview", "Hub", "Battery", "Chat", "Memory", "Projects", "Devices").forEach { label ->
+                listOf("Overview", "Hub", "Battery", "Chat", "Характер", "Memory", "Projects", "Devices").forEach { label ->
                     FilterChip(selected = tab == label, onClick = { tab = label }, label = { Text(label) })
                 }
             }
@@ -95,10 +95,12 @@ private fun Dashboard(context: android.content.Context) {
                     historyStore.record(snapshot, force = true)
                 })
                 "Chat" -> com.twinai.app.ui.ChatTab(context)
+                "Характер" -> com.twinai.app.ui.CharacterTab(context)
                 "Memory" -> com.twinai.app.ui.MemoryTab(context)
                 "Projects" -> com.twinai.app.ui.ProjectsTab(context)
                 "Devices" -> com.twinai.app.ui.DevicesTab(context)
                 else -> {
+                    com.twinai.app.ui.SetupCard(context) { target -> tab = target }
                     BatteryCard(snapshot)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MetricCard("RAM", "${snapshot.ramAvailableMb} MB", "available", Modifier.weight(1f))
@@ -108,7 +110,7 @@ private fun Dashboard(context: android.content.Context) {
                     OptimizerCard(snapshot)
                 }
             }
-            Text("TwinAI 0.17.1 · встроенная локальная модель · Склад и Клиент в одном приложении", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
+            Text("TwinAI 0.17.2 · агент и синхронизация памяти · Склад и Клиент", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

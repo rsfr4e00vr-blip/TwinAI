@@ -13,11 +13,9 @@ class ApprovalGateTest {
     @Test
     fun autopilotBypassesOnlyRoutineLowRiskPrompts() {
         val gate = ApprovalGate(initialAutopilot = true)
-        val requests = ArrayBlockingQueue<ApprovalGate.Request>(1)
+        val requests = ArrayBlockingQueue<ApprovalGate.Request>(2)
         gate.onPending = { request -> if (request != null) requests.offer(request) }
 
-        assertTrue(gate.request("write_file", """{"path":"notes.txt"}"""))
-        assertTrue(gate.request("zip_project", "{}"))
         assertTrue(gate.request("open_app", """{"name":"Maps"}"""))
         assertTrue(gate.request("device_control", """{"action":"read_screen"}"""))
         assertTrue(gate.request("device_control", """{"action":"home"}"""))
@@ -29,6 +27,23 @@ class ApprovalGateTest {
                 gate.request("device_control", """{"action":"tap","x":100,"y":200}""")
             }
             assertEquals("device_control", requests.poll(2, TimeUnit.SECONDS)?.tool)
+            gate.answer(true)
+            assertTrue(pending.get(2, TimeUnit.SECONDS))
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+
+    @Test
+    fun autopilotStillRequiresApprovalForFileChanges() {
+        val gate = ApprovalGate(initialAutopilot = true)
+        val requests = ArrayBlockingQueue<ApprovalGate.Request>(1)
+        gate.onPending = { request -> if (request != null) requests.offer(request) }
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val pending = executor.submit<Boolean> { gate.request("write_file", """{"path":"notes.txt"}""") }
+            assertEquals("write_file", requests.poll(2, TimeUnit.SECONDS)?.tool)
             gate.answer(true)
             assertTrue(pending.get(2, TimeUnit.SECONDS))
         } finally {

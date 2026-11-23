@@ -225,7 +225,11 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
                 val name = body.optString("name")
                 val instructions = body.optString("instructions")
                 if (name.isBlank() || instructions.isBlank()) respond(out, 400, JSONObject().put("error", "name and instructions required"))
-                else respond(out, 200, JSONObject().put("id", core.teachSkill(name, instructions, body.optString("tags"))))
+                else {
+                    val imported = core.skills.importSkill(body)
+                    val id = body.optString("id").ifBlank { core.teachSkill(name, instructions, body.optString("tags")) }
+                    respond(out, 200, JSONObject().put("id", id).put("imported", imported))
+                }
             }
             method == "GET" && path == MasterServiceContract.PROJECTS_ROUTE -> {
                 val arr = JSONArray(); core.listProjectFiles().forEach { arr.put(it) }
@@ -243,7 +247,8 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
             method == "POST" && path == "${MasterServiceContract.MEMORY_ROUTE}/clear" ->
                 respond(out, 200, JSONObject().put("deleted", core.memory.clear()))
             method == "POST" && path == MasterServiceContract.MEMORY_ROUTE -> {
-                core.memory.add(body.optString("text"), "client"); respond(out, 200, JSONObject().put("ok", true))
+                val imported = core.memory.importNote(body)
+                respond(out, 200, JSONObject().put("ok", true).put("imported", imported))
             }
             method == "GET" && path == "/v1/knowledge" -> {
                 val arr = JSONArray(); core.knowledge.files().forEach { arr.put(it) }
@@ -257,6 +262,16 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
                 respond(out, 200, JSONObject().put("deleted", core.knowledge.delete(body.optString("name"))))
             method == "POST" && path == "/v1/knowledge/clear" ->
                 respond(out, 200, JSONObject().put("deleted", core.knowledge.clear()))
+            method == "POST" && path == "/v1/profile" -> {
+                val added = core.profile.mergeFrom(body.optString("name"), body.optString("howToAddress"), emptyList())
+                respond(out, 200, JSONObject().put("ok", true).put("factsAdded", added))
+            }
+            method == "POST" && path == "/v1/profile/add_fact" -> {
+                val added = core.profile.mergeFrom("", "", listOf(
+                    body.optString("category", "общее") to body.optString("text")
+                ))
+                respond(out, 200, JSONObject().put("ok", true).put("imported", added > 0))
+            }
             method == "GET" && path == "/v1/profile" -> {
                 val (name, howToAddress) = core.profile.identity()
                 val facts = JSONArray()

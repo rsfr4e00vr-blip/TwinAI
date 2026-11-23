@@ -64,6 +64,19 @@ class AgentRunnerTest {
         assertTrue(task.error.orEmpty().contains("отклонил"))
         assertEquals(StepStatus.FAILED, task.steps.single().status)
     }
+
+    @Test
+    fun retriesMalformedJsonBeforeStopping() = runBlocking {
+        val model = ScriptedModel(mutableListOf(
+            "это не json",
+            """{"final":"Готово."}"""
+        ))
+        val runner = AgentRunner(model, ToolRegistry(emptyList()), ApprovalGate(), { "" })
+        val task = runner.run("Ответь на вопрос")
+        assertEquals(TaskStatus.SUCCEEDED, task.status)
+        assertEquals("Готово.", task.finalSummary)
+    }
+
     @Test
     fun contextFailureReturnsFailedTaskInsteadOfThrowing() = runBlocking {
         val runner = AgentRunner(

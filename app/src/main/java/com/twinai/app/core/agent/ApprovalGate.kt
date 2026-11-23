@@ -39,7 +39,8 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
      * still require an explicit owner decision.
      */
     private fun autopilotCanRunWithoutPrompt(tool: String, args: String): Boolean {
-        if (tool == "write_file" || tool == "zip_project" || tool == "open_app") return true
+        if (tool == "open_app") return true
+        // File mutations remain owner-approved even while Autopilot is enabled.
 
         val json = runCatching { JSONObject(args) }.getOrNull() ?: return false
         val action = json.optString("action")

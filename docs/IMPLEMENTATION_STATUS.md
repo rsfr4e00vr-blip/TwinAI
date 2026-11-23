@@ -1,3 +1,6 @@
+## 0.17.2 agent and sync update
+- Bumped app version to 0.17.2-agent-sync / versionCode 23.
+
 ## 0.17.1 usability update
 - Added conservative fuzzy matching for voice and Autopilot app launch. It normalizes punctuation/case, supports Russian-to-Latin app-name transliteration, tolerates small edit distances, and refuses ambiguous matches.
 - Bumped app version to 0.17.1-usability / versionCode 22.
@@ -109,3 +112,15 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Not verified in this environment: CI for this update, actual Coder model download/inference, device RAM/thermal behaviour, and screen-off tests.
 
 
+
+
+## 2026-11-23 — TwinAI 0.17.2 agent and learned-data sync
+
+- Chat opens in Agent mode by default and remembers the owner-selected mode.
+- Imported knowledge documents use a stable per-install Client namespace: repeated sync updates the same Warehouse copy and does not rename/duplicate it on subsequent runs. Profile facts use merge semantics and do not refresh duplicate timestamps.
+- Added idempotent Client → Warehouse merge for saved notes, knowledge documents, skills, and profile facts/identity. Existing Warehouse content is not cleared by sync.
+- Client attempts one automatic initial sync after it verifies the paired Warehouse connection; a manual sync control remains available in Devices.
+- The same API path is used over Wi-Fi/hotspot, Bluetooth PAN (`bnep` IP), VPN, mobile data, or the HTTPS Cloudflare relay. Direct Bluetooth RFCOMM discovery/transport is still not implemented.
+- Increased the per-task agent step ceiling from 24 to 40 and added up to two JSON-format correction attempts. The ceiling remains finite to prevent runaway tasks.
+- Autopilot no longer skips owner approval for file writes. Android permissions and protected OS operations remain enforced by the platform.
+- Android build and physical two-phone testing are not confirmed in this environment; run the GitHub Actions Android workflow and validate on the actual device before treating the release as production-ready.
