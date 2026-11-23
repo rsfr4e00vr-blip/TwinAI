@@ -115,15 +115,20 @@ class HubVoiceService : Service() {
             }.getOrElse { "Не удалось передать запрос на Склад: ${it.message ?: "нет соединения"}" }
         }
         return runCatching {
-            val task = core.runTask(phrase) { event ->
-                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(event))
-            }
-            if (task.status == TaskStatus.SUCCEEDED) {
-                task.finalSummary?.takeIf { it.isNotBlank() } ?: "Задача выполнена, но агент не вернул итоговый ответ."
+            if (!VoiceCommandParser.isAgentTask(phrase)) {
+                // Normal speech goes to TwinAI's local chat model; the Warehouse is optional.
+                core.chat(phrase)
             } else {
-                "Задача не выполнена: ${task.error ?: task.status.name}"
+                val task = core.runTask(phrase) { event ->
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(event))
+                }
+                if (task.status == TaskStatus.SUCCEEDED) {
+                    task.finalSummary?.takeIf { it.isNotBlank() } ?: "Задача выполнена, но агент не вернул итоговый ответ."
+                } else {
+                    "Задача не выполнена: ${task.error ?: task.status.name}"
+                }
             }
-        }.getOrElse { "Не удалось выполнить голосовую задачу: ${it.message ?: "ошибка"}" }
+        }.getOrElse { "Не удалось обработать голосовой запрос: ${it.message ?: "ошибка"}" }
     }
 
     private fun directDeviceCommand(phrase: String): String? {
