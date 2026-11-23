@@ -136,3 +136,12 @@ Accessibility controls are enabled directly in Android settings and include navi
 - Brightness and screen-timeout voice/agent controls use TwinAI's built-in Android Settings API. They require the user to grant Modify system settings. No Shizuku app or Shizuku API is used.
 - System animation-scale changes and force-stopping other apps are explicitly unsupported without privileged ADB/Shizuku/root access; TwinAI reports this instead of pretending the action succeeded.
 - Fixed duplicate manifest query declarations and reviewed missing Shizuku bridge references.
+
+## TwinAI 0.17.3 — voice reliability and balanced Warehouse/Client execution
+- Standalone app launches remain direct, while multi-step requests such as «открой Telegram и напиши…» route to the agent.
+- Common phone actions such as flashlight, music, Bluetooth and Wi-Fi toggles are not mistaken for app names.
+- On a paired Client, the Warehouse supplies model inference while the Client phone executes Accessibility/device tools and displays its own approval prompts. This prevents voice requests from accidentally controlling the Warehouse screen.
+- Added authenticated API v3 inference endpoint with bounded message count and context size.
+- Improved Accessibility text clicks by resolving clickable parent nodes; fixed focused-field node cleanup and tool failure reporting.
+- Guarded delayed Warehouse relay startup so a stale scheduled task cannot revive it after an explicit Stop.
+- Agent keeps its 40-step cap and bounded JSON repair attempts. Android CI and real-device validation remain required.

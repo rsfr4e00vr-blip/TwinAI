@@ -10,6 +10,9 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import androidx.core.app.NotificationCompat
 import com.twinai.app.core.TwinCore
 import com.twinai.app.core.agent.ApprovalGate
@@ -17,6 +20,11 @@ import com.twinai.app.core.agent.ApprovalGate
 /** Keeps the Master server alive in the background (foreground service with a visible notification). */
 class MasterService : Service() {
     private var cpuWakeLock: PowerManager.WakeLock? = null
+    private val relayLifecycleLock = Any()
+    private val relayScheduler = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "TwinAI-Warehouse-relay-start").apply { isDaemon = true } }
+    @Volatile private var serviceActive = false
+    @Volatile private var relayStartTask: ScheduledFuture<*>? = null
+    private var relayGeneration = 0L
     @Volatile private var approvalRequest: ApprovalGate.Request? = null
     private var approvalListenerRegistered = false
     private val approvalListener: (ApprovalGate.Request?) -> Unit = { request ->
@@ -65,6 +73,13 @@ class MasterService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            synchronized(relayLifecycleLock) {
+                serviceActive = false
+                relayGeneration++
+                relayStartTask?.cancel(false)
+                relayStartTask = null
+                WarehouseRelayClient.stopActive()
+            }
             TwinCore.get(this).gate.removePendingListener(approvalListener)
             approvalListenerRegistered = false
             WarehouseRelayClient.stopActive()
@@ -84,6 +99,7 @@ class MasterService : Service() {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, masterNotification("Действие отклонено"))
             return START_STICKY
         }
+        synchronized(relayLifecycleLock) { serviceActive = true; relayGeneration++ }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel("twinai_master", "TwinAI Master", NotificationManager.IMPORTANCE_LOW))
         val core = TwinCore.get(this)
@@ -107,14 +123,27 @@ class MasterService : Service() {
             // "generate code" step after starting the Warehouse.
             if (server.pairingCode == null) server.newPairingCode()
         }
-        Thread {
-            try { Thread.sleep(1200) } catch (_: InterruptedException) { return@Thread }
-            runCatching { WarehouseRelayClient.startSaved(applicationContext) }
-        }.start()
+        synchronized(relayLifecycleLock) {
+            relayStartTask?.cancel(false)
+            val generation = relayGeneration
+            relayStartTask = relayScheduler.schedule({
+                synchronized(relayLifecycleLock) {
+                    if (serviceActive && relayGeneration == generation) runCatching { WarehouseRelayClient.startSaved(applicationContext) }
+                }
+            }, 1200, TimeUnit.MILLISECONDS)
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        synchronized(relayLifecycleLock) {
+            serviceActive = false
+            relayGeneration++
+            relayStartTask?.cancel(false)
+            relayStartTask = null
+            WarehouseRelayClient.stopActive()
+        }
+        relayScheduler.shutdownNow()
         TwinCore.get(this).gate.removePendingListener(approvalListener)
         approvalListenerRegistered = false
         WarehouseRelayClient.stopActive()

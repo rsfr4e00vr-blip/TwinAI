@@ -28,3 +28,6 @@ The accessibility bridge refuses to enter Android password fields. The agent mus
 ## Current limitations
 
 This is accessibility-driven automation, not unrestricted remote control. Screen analysis currently uses the Accessibility node tree, not screenshot-based computer vision; image-only and canvas-rendered content may not be understood. It does not solve captchas, bypass app security, or guarantee that every third-party app exposes its controls. Physical microphone/speaker behavior and cross-phone networking require separate device testing.
+
+## Paired Warehouse / Client voice execution (API v3)
+On a paired Client, the Warehouse provides model inference, but the Client runs the agent tool loop locally. Accessibility actions, local app launches, and owner approval prompts therefore apply to the phone whose microphone heard the command. The Client must have its own Accessibility service enabled and the relevant Android permissions granted. If the Warehouse model/API is unavailable, the task fails visibly instead of silently executing against the Warehouse phone.

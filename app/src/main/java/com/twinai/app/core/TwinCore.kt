@@ -168,8 +168,12 @@ class TwinCore private constructor(private val appContext: Context) {
     fun teachSkill(name: String, instructions: String, tags: String = ""): String =
         skills.teach(name, instructions, tags)
 
-    @Synchronized fun runTask(prompt: String, onEvent: (String) -> Unit = {}): AgentTask {
-        val runner = AgentRunner(model(), tools, gate, { q ->
+    @Synchronized fun runTask(
+        prompt: String,
+        onEvent: (String) -> Unit = {},
+        modelOverride: TextModel? = null
+    ): AgentTask {
+        val runner = AgentRunner(modelOverride ?: model(), tools, gate, { q ->
             (listOf(profile.promptBlock()).filter { it.isNotBlank() }.map { "Профиль пользователя:\n$it" } +
                 memory.search(q, 3).map { "- ${it.text}" } +
                 knowledge.search(q, 2).map { "- [${it.file}] ${it.snippet.take(500)}" } +

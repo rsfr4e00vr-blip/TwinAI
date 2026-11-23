@@ -72,3 +72,8 @@ The Client only sends an item identifier or index. The Warehouse remains the sou
 - Deploy from `cloud-relay/` using `npm install`, `npx wrangler login`, and `npm run deploy`. Full steps and limitations are in `cloud-relay/README.md`.
 - The relay forwards request/response bodies live; it does not persist model files, chat history, memory or request payloads. HTTPS/WSS encrypts transport, but the Worker can see request contents and bearer tokens while forwarding; this is not end-to-end encryption. The Warehouse phone must remain online and its foreground service must stay alive.
 - A deployed Worker and two physical Android devices are still required to validate end-to-end behaviour. Do not describe the cloud relay as operational until those tests pass.
+
+## API v3 — Warehouse inference, Client-side device execution
+- `POST /v1/model/complete` accepts 1–64 system/user/assistant messages, capped at 60,000 characters, and returns a model completion. Requests require the paired bearer token.
+- A paired Client uses the Warehouse model for planning while executing Android Accessibility/device tools and owner approvals on the Client phone.
+- The endpoint is inference-only; it does not accept shell commands or arbitrary remote tool execution.

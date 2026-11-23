@@ -50,4 +50,20 @@ class VoiceCommandParserTest {
     fun returnsEmptyNameWhenLaunchCommandHasNoApplication() {
         assertEquals("", VoiceCommandParser.appNameFromPhrase("Открой"))
     }
+
+    @Test
+    fun multiStepLaunchCommandsAreNotMistakenForApplicationNames() {
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Открой Telegram и напиши брату привет"))
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Запусти Chrome, найди погоду и открой первый сайт"))
+        assertTrue(VoiceCommandParser.isAgentTask("Открой Telegram и напиши брату привет"))
+    }
+
+    @Test
+    fun deviceTogglesAreNotMistakenForAppLaunches() {
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Включи фонарик"))
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Включи музыку"))
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Включи Bluetooth"))
+        assertTrue(VoiceCommandParser.isAgentTask("Включи фонарик"))
+    }
+
 }

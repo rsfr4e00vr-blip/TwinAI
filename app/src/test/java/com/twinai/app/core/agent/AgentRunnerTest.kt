@@ -92,4 +92,14 @@ class AgentRunnerTest {
         assertTrue(task.error.orEmpty().contains("memory unavailable"))
     }
 
+
+    @Test
+    fun malformedJsonReceivesTwoRepairAttempts() = runBlocking {
+        val model = ScriptedModel(mutableListOf("не JSON", "снова не JSON", """{"final":"Готово после исправления"}"""))
+        val runner = AgentRunner(model, ToolRegistry(emptyList()), ApprovalGate(), { "" })
+        val task = runner.run("Проверь исправление формата")
+        assertEquals(TaskStatus.SUCCEEDED, task.status)
+        assertEquals("Готово после исправления", task.finalSummary)
+    }
+
 }

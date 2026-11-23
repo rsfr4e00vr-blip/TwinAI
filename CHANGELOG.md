@@ -93,3 +93,10 @@
 - Expanded AccessibilityService with explicit text input, screen text reading, long-press, gestures, quick settings, power dialog, split-screen and media volume controls.
 - Added editable memory/profile/history/knowledge/skill management and Warehouse API v2 endpoints.
 - Full Gradle build and real-device verification are still release gates; do not treat this development branch as device-certified.
+## 0.17.3 — voice reliability and Warehouse/Client execution
+- Route compound voice commands to AgentRunner instead of fuzzy app-name launch.
+- Execute paired Client phone actions locally while requesting model completions from Warehouse API v3.
+- Improve clickable parent resolution and tool failure classification.
+- Prevent delayed relay startup after an explicit Warehouse Stop.
+- Add regression tests for compound voice phrases and model JSON repair.
+- Android versionCode 24 / versionName 0.17.3-voice-reliability. Build and device validation pending.

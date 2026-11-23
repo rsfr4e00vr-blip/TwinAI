@@ -112,7 +112,7 @@ class DeviceControlTool(private val context: Context) : AgentTool {
         }
         val result = service.performAction(action, args)
             ?: return ToolResult(false, "Неизвестное действие «$action»")
-        val failed = result.contains("не дал", true) || result.startsWith("Не ") || result.startsWith("Android отклонил")
+        val failed = listOf("не дал", "не разрешил", "не поддерживает", "не удалось", "не нашла", "не вижу", "не дождалась", "не указан", "некоррект", "ошибка", "отклонил", "сначала выбери", "нужна координата", "назови две координаты", "назови четыре координаты").any { result.contains(it, ignoreCase = true) }
         return ToolResult(!failed, result)
     }
 }

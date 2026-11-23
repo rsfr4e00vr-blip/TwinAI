@@ -124,3 +124,10 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Increased the per-task agent step ceiling from 24 to 40 and added up to two JSON-format correction attempts. The ceiling remains finite to prevent runaway tasks.
 - Autopilot no longer skips owner approval for file writes. Android permissions and protected OS operations remain enforced by the platform.
 - Android build and physical two-phone testing are not confirmed in this environment; run the GitHub Actions Android workflow and validate on the actual device before treating the release as production-ready.
+
+## 0.17.3 — voice reliability and split device execution
+- Compound voice requests no longer get swallowed by fuzzy app-name matching.
+- Paired Client can use Warehouse inference while executing Android tools locally on the phone that heard the request.
+- Improved Accessibility click target resolution and tool failure reporting.
+- Guarded delayed relay startup after explicit Stop.
+- VersionCode 24 / 0.17.3-voice-reliability. Android build and physical two-phone checks are required.

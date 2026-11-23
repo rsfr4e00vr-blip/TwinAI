@@ -121,11 +121,12 @@ class HubAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return "Не удалось получить активное поле ввода"
         return try {
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return "Сначала выбери поле ввода"
-            if (focused.isPassword) return "Не ввожу текст в защищённое поле пароля"
-            val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
-            val ok = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-            if (focused !== root) focused.recycle()
-            if (ok) "Текст введён" else "Приложение не разрешило ввод текста"
+            try {
+                if (focused.isPassword) return "Не ввожу текст в защищённое поле пароля"
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
+                val ok = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                if (ok) "Текст введён" else "Приложение не разрешило ввод текста"
+            } finally { if (focused !== root) focused.recycle() }
         } finally { root.recycle() }
     }
 
@@ -133,11 +134,26 @@ class HubAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return "Не удалось получить активный экран"
         return try {
             val nodes = root.findAccessibilityNodeInfosByText(label)
-            val target = nodes.firstOrNull { it.isLongClickable } ?: nodes.firstOrNull()
+            var target: AccessibilityNodeInfo? = null
+            for (node in nodes) { target = clickableAncestor(node, requireLongClick = true); if (target != null) break }
             val ok = target?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK) == true
+            target?.recycle()
             nodes.forEach { if (it !== root) it.recycle() }
             if (ok) "Долгое нажатие: $label" else "Не удалось выполнить долгое нажатие"
         } finally { root.recycle() }
+    }
+
+    /** Labels often belong to child TextViews while the actionable button is a parent. */
+    private fun clickableAncestor(source: AccessibilityNodeInfo, requireLongClick: Boolean = false): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(source)
+        repeat(10) {
+            val node = current ?: return null
+            if (if (requireLongClick) node.isLongClickable else node.isClickable) return node
+            val parent = runCatching { node.parent }.getOrNull()
+            node.recycle(); current = parent
+        }
+        current?.recycle()
+        return null
     }
 
     private fun findText(label: String): String {
@@ -216,13 +232,17 @@ class HubAccessibilityService : AccessibilityService() {
     }
 
     private fun clickByText(label: String): String {
+        val query = label.trim()
+        if (query.isBlank()) return "Не указан текст кнопки или элемента"
         val root = rootInActiveWindow ?: return "Android не дал прочитать этот экран. Возможно, приложение защищает содержимое."
         return try {
-            val nodes = root.findAccessibilityNodeInfosByText(label)
-            val target = nodes.firstOrNull { it.isClickable } ?: nodes.firstOrNull()
+            val nodes = root.findAccessibilityNodeInfosByText(query)
+            var target: AccessibilityNodeInfo? = null
+            for (node in nodes) { target = clickableAncestor(node); if (target != null) break }
             val clicked = target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            target?.recycle()
             nodes.forEach { if (it !== root) it.recycle() }
-            if (clicked) "Нажимаю: $label" else "Не вижу на экране «$label»."
+            if (clicked) "Нажимаю: $query" else "Не вижу доступной для нажатия кнопки «$query»."
         } finally { root.recycle() }
     }
 
