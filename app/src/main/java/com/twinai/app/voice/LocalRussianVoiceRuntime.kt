@@ -109,22 +109,16 @@ class LocalRussianVoiceRuntime(
             }
             if (!running.get()) return
 
-            val needsSpeakerModel = identity.hasOwner() || enrollmentRequested
-            if (needsSpeakerModel) {
-                runBlocking { installer.ensureSpeakerModel(onProgress) }
-                val speaker = installer.speakerFile
-                require(speaker.isFile) { "Дополнительная модель проверки голоса не установлена" }
-                extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
-                    config = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(
-                        model = speaker.absolutePath,
-                        numThreads = 2,
-                        debug = false,
-                        provider = "cpu"
-                    )
+            val speaker = installer.speakerFile
+            require(speaker.isFile) { "Модель проверки голоса владельца не установлена" }
+            extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
+                config = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(
+                    model = speaker.absolutePath,
+                    numThreads = 2,
+                    debug = false,
+                    provider = "cpu"
                 )
-            } else {
-                extractor = null
-            }
+            )
 
             commandRecognizer = if (installer.isCommandAsrReady()) {
                 runCatching {
@@ -197,6 +191,19 @@ class LocalRussianVoiceRuntime(
                 if (enrollmentRequested) {
                     enrollmentRequested = false
                     releaseCommandStream()
+                    if (extractor == null) {
+                        runBlocking { installer.ensureSpeakerModel(onProgress) }
+                        val speaker = installer.speakerFile
+                        require(speaker.isFile) { "Дополнительная модель проверки голоса не установлена" }
+                        extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
+                            config = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(
+                                model = speaker.absolutePath,
+                                numThreads = 2,
+                                debug = false,
+                                provider = "cpu"
+                            )
+                        )
+                    }
                     performEnrollment(activeRecorder)
                     utterance.clear()
                     armWakeWord()
