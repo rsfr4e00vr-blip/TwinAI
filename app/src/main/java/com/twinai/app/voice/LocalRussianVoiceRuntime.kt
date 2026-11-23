@@ -382,11 +382,6 @@ class LocalRussianVoiceRuntime(
                 onState("Профиль голоса повреждён или недоступен. Повтори регистрацию владельца; команда не выполнена.")
                 return
             }
-            val embedding = runCatching { createEmbedding(samples) }.getOrNull()
-            if (embedding == null) {
-                continueListeningForCommand(audioRecord, "Не удалось проверить голос. Повтори команду чуть дольше.")
-                return
-            }
             if (cosine(enrolled, embedding) < OWNER_THRESHOLD) {
                 conversationUntilMs = 0L
                 armWakeWord()
