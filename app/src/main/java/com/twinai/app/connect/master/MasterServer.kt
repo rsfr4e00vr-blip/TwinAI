@@ -312,9 +312,22 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
 
     companion object {
         @Volatile var current: MasterServer? = null
-        fun localIp(): String? = runCatching {
-            NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }
-                .firstOrNull { !it.isLoopbackAddress && it is java.net.Inet4Address && it.isSiteLocalAddress }?.hostAddress
-        }.getOrNull()
+
+        /** All active private IPv4 interfaces, including Wi-Fi, hotspot and Bluetooth PAN when exposed by Android. */
+        fun localAddresses(): List<String> = runCatching {
+            NetworkInterface.getNetworkInterfaces().toList()
+                .filter { network -> runCatching { network.isUp && !network.isLoopback }.getOrDefault(false) }
+                .flatMap { network ->
+                    network.inetAddresses.toList()
+                        .filter { address ->
+                            !address.isLoopbackAddress && address is java.net.Inet4Address && address.isSiteLocalAddress
+                        }
+                        .map { address -> "${network.name}: ${address.hostAddress}" }
+                }
+                .distinct()
+                .sorted()
+        }.getOrDefault(emptyList())
+
+        fun localIp(): String? = localAddresses().firstOrNull()?.substringAfter(": ")
     }
 }
