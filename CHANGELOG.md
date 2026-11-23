@@ -1,3 +1,13 @@
+## 0.17.3 — voice control reliability and Android actions
+- Voice owner enrollment is optional for basic use. If a voice profile exists, recognized commands are checked against it; otherwise voice commands remain available and sensitive Agent tools still use approval.
+- Expanded spoken-action classification for calling, messaging, alarms, timers, camera, screenshots, connectivity, app settings and common modal requests such as “can you…”.
+- Normalizes spoken punctuation before matching command intent, fixing phrases such as “Проверь, что на экране”.
+- Added Android intents for dialer, SMS drafts, camera, alarm/timer creation, calendar event creation, contacts, and app/notification/network settings. Sending, calling, and saving are not silently performed.
+- Agent JSON correction retries remain capped at two; bounded task limit remains 40 steps.
+- Added parser and agent recovery regression tests.
+- Added a Warehouse server watchdog that retries an unexpectedly stopped local server every 15 seconds while the owner keeps the foreground service active.
+- Android versionCode 24 / versionName 0.17.3-voice-control. Full Android build and physical-device validation remain required.
+
 ## 0.17.2 — owner-controlled agent and learned-data sync
 - Chat starts in Agent mode by default and remembers the owner's choice.
 - Added repeatable Client → Warehouse sync for notes, knowledge documents, skills and profile facts.

@@ -26,6 +26,34 @@ class VoiceCommandParserTest {
     }
 
     @Test
+    fun broaderPhoneActionsUseAgentInsteadOfBeingTreatedAsChat() {
+        listOf(
+            "Позвони маме", "Набери +380...", "Напиши сообщение брату",
+            "Ответь на сообщение", "Перешли этот файл", "Сфотографируй",
+            "Сделай скриншот", "Отключи Bluetooth", "Подключи наушники",
+            "Перезагрузи телефон", "Заблокируй телефон", "Поставь будильник на семь"
+        ).forEach { phrase ->
+            assertTrue("Expected an agent task for: $phrase", VoiceCommandParser.isAgentTask(phrase))
+        }
+    }
+
+    @Test
+    fun modalActionRequestsUseAgentInsteadOfPlainChat() {
+        listOf(
+            "Можешь позвонить маме", "Сможешь открыть Telegram",
+            "Мне нужно поставить будильник", "Пожалуйста, отправь сообщение"
+        ).forEach { phrase ->
+            assertTrue("Expected an agent task for: $phrase", VoiceCommandParser.isAgentTask(phrase))
+        }
+    }
+
+    @Test
+    fun informationalQuestionsRemainPlainChat() {
+        listOf("Почему телефон быстро разряжается?", "Расскажи, что ты умеешь", "Сколько времени сейчас?")
+            .forEach { phrase -> assertFalse("Expected ordinary chat for: $phrase", VoiceCommandParser.isAgentTask(phrase)) }
+    }
+
+    @Test
     fun parsesCapitalizedYouTubeCommand() {
         assertEquals("YouTube", VoiceCommandParser.appNameFromPhrase("Открой YouTube"))
     }

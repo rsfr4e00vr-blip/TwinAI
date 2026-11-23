@@ -98,7 +98,7 @@ class HubVoiceController(
     fun isContinuous() = runtime.isRunning()
 
     fun destroy() {
-        runtime.stop()
+        runtime.destroy()
         fallbackTts?.stop()
         fallbackTts?.shutdown()
         fallbackTts = null

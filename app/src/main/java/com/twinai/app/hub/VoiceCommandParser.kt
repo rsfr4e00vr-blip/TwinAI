@@ -7,11 +7,22 @@ internal object VoiceCommandParser {
         "запусти ", "включи приложение ", "включи "
     )
 
+    // Broad spoken imperatives must be routed to the task executor, not plain chat.
     private val taskPrefixes = listOf(
         "сделай ", "найди ", "открой ", "запусти ", "нажми ", "перейди ",
         "прокрути ", "введи ", "прочитай ", "покажи ", "создай ", "удали ",
         "отправь ", "установи ", "измени ", "включи ", "выключи ", "скачай ",
-        "загрузи ", "проверь ", "сохрани ", "выполни ", "поставь ", "найди на экране "
+        "загрузи ", "проверь ", "сохрани ", "выполни ", "поставь ", "найди на экране ",
+        "позвони ", "набери ", "напиши ", "ответь ", "перешли ", "поделись ",
+        "добавь ", "убери ", "очисти ", "перемести ", "скопируй ", "вставь ",
+        "сфотографируй", "сделай фото", "сделай снимок", "сделай скриншот",
+        "запиши ", "отключи ", "подключи ", "перезагрузи ", "разбуди ",
+        "разблокируй ", "заблокируй ", "поставь будильник", "создай напоминание",
+        "установи таймер", "отмени ", "останови "
+    )
+    private val modalTaskPrefixes = listOf(
+        "можешь ", "можешь ли ", "сможешь ", "сможешь ли ", "пожалуйста, ",
+        "пожалуйста ", "мне нужно ", "мне надо ", "надо ", "нужно "
     )
 
     fun shouldStartConversation(phrase: String): Boolean {
@@ -26,9 +37,17 @@ internal object VoiceCommandParser {
 
     fun isAgentTask(phrase: String): Boolean {
         val normalized = phrase.trim().lowercase().replace('ё', 'е')
-        return taskPrefixes.any { normalized.startsWith(it) } ||
-            normalized.contains("на телефоне ") ||
-            normalized.contains("в приложении ")
+            .replace(Regex("[,!?;:]+"), " ")
+            .replace(Regex("\\s+"), " ")
+        if (taskPrefixes.any { normalized.startsWith(it) }) return true
+        if (normalized.contains("на телефоне ") || normalized.contains("в приложении ")) return true
+        val unwrapped = modalTaskPrefixes.firstOrNull { normalized.startsWith(it) }
+            ?.let { normalized.removePrefix(it).trim() } ?: return false
+        return taskPrefixes.any { unwrapped.startsWith(it) } ||
+            listOf("позвонить ", "набрать ", "написать ", "отправить ", "открыть ",
+                "запустить ", "включить ", "выключить ", "поставить ", "создать ",
+                "удалить ", "найти ", "сфотографировать ", "сделать скриншот",
+                "перезагрузить ", "заблокировать ").any { unwrapped.startsWith(it) }
     }
 
     fun appNameFromPhrase(phrase: String): String? {

@@ -78,6 +78,26 @@ class AgentRunnerTest {
     }
 
     @Test
+    fun malformedModelJsonIsRetriedAndCanRecover() = runBlocking {
+        val model = ScriptedModel(mutableListOf("Это не JSON", """{"final":"Готово"}"""))
+        val events = mutableListOf<String>()
+        val runner = AgentRunner(model, ToolRegistry(emptyList()), ApprovalGate(), context = { "" })
+        val task = runner.run("Ответь коротко") { events += it }
+        assertEquals(TaskStatus.SUCCEEDED, task.status)
+        assertEquals("Готово", task.finalSummary)
+        assertTrue(events.any { it.contains("исправ", ignoreCase = true) })
+    }
+
+    @Test
+    fun malformedModelJsonStopsAfterTwoRepairAttempts() = runBlocking {
+        val model = ScriptedModel(mutableListOf("bad-1", "bad-2", "bad-3"))
+        val runner = AgentRunner(model, ToolRegistry(emptyList()), ApprovalGate(), context = { "" })
+        val task = runner.run("Ответь коротко")
+        assertEquals(TaskStatus.FAILED, task.status)
+        assertTrue(task.error.orEmpty().contains("2"))
+    }
+
+    @Test
     fun contextFailureReturnsFailedTaskInsteadOfThrowing() = runBlocking {
         val runner = AgentRunner(
             model = ScriptedModel(mutableListOf()),
