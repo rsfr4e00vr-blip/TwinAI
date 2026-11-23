@@ -62,12 +62,6 @@ class LocalRussianVoiceRuntime(
         onState("Локальное голосовое управление остановлено")
     }
 
-    /** Permanently release the worker when the Android foreground service is destroyed. */
-    fun destroy() {
-        stop()
-        worker.shutdownNow()
-    }
-
     fun isRunning(): Boolean = running.get()
 
     fun requestOwnerEnrollment() {
@@ -115,16 +109,22 @@ class LocalRussianVoiceRuntime(
             }
             if (!running.get()) return
 
-            val speaker = installer.speakerFile
-            require(speaker.isFile) { "Модель проверки голоса владельца не установлена" }
-            extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
-                config = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(
-                    model = speaker.absolutePath,
-                    numThreads = 2,
-                    debug = false,
-                    provider = "cpu"
+            val needsSpeakerModel = identity.hasOwner() || enrollmentRequested
+            if (needsSpeakerModel) {
+                runBlocking { installer.ensureSpeakerModel(onProgress) }
+                val speaker = installer.speakerFile
+                require(speaker.isFile) { "Дополнительная модель проверки голоса не установлена" }
+                extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
+                    config = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(
+                        model = speaker.absolutePath,
+                        numThreads = 2,
+                        debug = false,
+                        provider = "cpu"
+                    )
                 )
-            )
+            } else {
+                extractor = null
+            }
 
             commandRecognizer = if (installer.isCommandAsrReady()) {
                 runCatching {
@@ -183,10 +183,7 @@ class LocalRussianVoiceRuntime(
                 if (identity.hasOwner()) {
                     if (commandRecognizer != null) "Vosk + Sherpa T-one готовы. Скажи «Твин»."
                     else "Vosk готов распознавать команды в резервном режиме. Скажи «Твин»."
-                } else {
-                    if (commandRecognizer != null) "Голосовое управление готово. Регистрация голоса владельца необязательна. Скажи «Твин»."
-                    else "Резервное голосовое управление готово. Регистрация голоса владельца необязательна. Скажи «Твин»."
-                }
+                } else "Локальные модели готовы. Сначала зарегистрируй свой голос."
             )
 
             val pcm = ShortArray(CHUNK_SAMPLES)
@@ -264,8 +261,11 @@ class LocalRussianVoiceRuntime(
     }
 
     private fun beginCommandRecognition(prefix: FloatArray, audioRecord: AudioRecord) {
-        // Enrollment is an optional voice-lock, not a hard blocker. Sensitive actions
-        // still pass through AgentRunner's explicit approval gate.
+        if (!identity.hasOwner()) {
+            onState("Сначала зарегистрируй голос владельца кнопкой «Записать мой голос».")
+            armWakeWord()
+            return
+        }
         val recognizer = commandRecognizer
         releaseCommandStream()
         awaitingCommand = true
@@ -356,19 +356,17 @@ class LocalRussianVoiceRuntime(
             continueListeningForCommand(audioRecord, "Да, слушаю. Скажи команду.")
             return
         }
+        val embedding = runCatching { createEmbedding(samples) }.getOrNull()
+        if (embedding == null) {
+            continueListeningForCommand(audioRecord, "Скажи команду чуть длиннее, чтобы я могла проверить голос.")
+            return
+        }
         val enrolled = identity.load()
-        if (enrolled != null) {
-            val embedding = runCatching { createEmbedding(samples) }.getOrNull()
-            if (embedding == null) {
-                continueListeningForCommand(audioRecord, "Не удалось проверить голос. Повтори команду чуть дольше.")
-                return
-            }
-            if (cosine(enrolled, embedding) < OWNER_THRESHOLD) {
-                conversationUntilMs = 0L
-                armWakeWord()
-                onState("Голос не совпал с зарегистрированным владельцем. Команда не выполнена.")
-                return
-            }
+        if (enrolled == null || cosine(enrolled, embedding) < OWNER_THRESHOLD) {
+            conversationUntilMs = 0L
+            armWakeWord()
+            onState("Голос не совпал с зарегистрированным владельцем. Команда не выполнена.")
+            return
         }
         val conversationalText = normalize(commandText)
         val endConversation = conversationalText in setOf(
