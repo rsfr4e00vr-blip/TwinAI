@@ -20,8 +20,8 @@ internal object AppNameMatcher {
 
         val partial = unique.filter {
             val label = normalize(it.label)
-            label.contains(query) || query.contains(label) ||
-                transliterate(label).contains(query) || label.contains(transliterate(query))
+            label.contains(query) || transliterate(label).contains(query) ||
+                transliterate(label).contains(transliterate(query))
         }
         if (partial.size == 1) return partial.single()
         if (partial.size > 1) return null
