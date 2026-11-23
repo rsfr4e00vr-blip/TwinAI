@@ -34,7 +34,7 @@ class ListAppsTool(private val context: Context) : AgentTool {
 
 class OpenAppTool(private val context: Context) : AgentTool {
     override val name = "open_app"
-    override val description = """open_app {"name":"Telegram"} — открыть установленное приложение по названию (нужно подтверждение)"""
+    override val description = """open_app {"name":"Telegram"} — открыть установленное приложение по названию (в Autopilot обычный запуск без лишнего запроса)"""
     override val requiresApproval = true
     override suspend fun execute(input: String): ToolResult {
         val label = jsonArgs(input).optString("name").trim()
@@ -88,7 +88,7 @@ private fun executeNativeDeviceAction(context: Context, action: String, args: JS
 
 class DeviceControlTool(private val context: Context) : AgentTool {
     override val name = "device_control"
-    override val description = """device_control {"action":"tap","x":540,"y":1200} — Accessibility: back, home, recents, notifications, lock_screen, click_text, long_click_text, set_text, read_screen, find_text, wait_for_text, quick_settings, power_dialog, split_screen, volume_up, volume_down, scroll_up, scroll_down, tap, swipe. Встроенное управление Android: system_info, system_brightness_read, system_brightness_set {"value":120}, system_timeout_set {"milliseconds":60000}. Яркость и таймаут используют публичный Android Settings API; требуется разрешение Modify system settings. Изменение системной анимации и force-stop недоступны обычному приложению."""
+    override val description = """device_control {"action":"tap","x":540,"y":1200} — Accessibility: back, home, recents, notifications, lock_screen, click_text, long_click_text, set_text, read_screen, find_text, wait_for_text {\"text\":\"...\",\"timeout_ms\":8000}, quick_settings, power_dialog, split_screen, volume_up, volume_down, scroll_up, scroll_down, tap, swipe. Встроенное управление Android: system_info, system_brightness_read, system_brightness_set {"value":120}, system_timeout_set {"milliseconds":60000}. Яркость и таймаут используют публичный Android Settings API; требуется разрешение Modify system settings. Изменение системной анимации и force-stop недоступны обычному приложению."""
     override val requiresApproval = true
     override suspend fun execute(input: String): ToolResult {
         val a = jsonArgs(input)
