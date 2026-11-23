@@ -28,3 +28,8 @@ The accessibility bridge refuses to enter Android password fields. The agent mus
 ## Current limitations
 
 This is accessibility-driven automation, not unrestricted remote control. Screen analysis currently uses the Accessibility node tree, not screenshot-based computer vision; image-only and canvas-rendered content may not be understood. It does not solve captchas, bypass app security, or guarantee that every third-party app exposes its controls. Physical microphone/speaker behavior and cross-phone networking require separate device testing.
+
+
+## Full Access (explicit owner opt-in)
+
+The Devices tab has a separate persistent Full Access switch, disabled by default. When enabled on the phone being controlled, TwinAI's internal per-action approval gate is skipped for registered tools. Android runtime permissions, protected screens, password fields and system-level restrictions still apply. Turn it off again when you want per-action prompts.

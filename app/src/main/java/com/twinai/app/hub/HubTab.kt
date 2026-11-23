@@ -208,8 +208,8 @@ fun HubTab() {
 
         Divider()
         Text("Голосовой разговор", style = MaterialTheme.typography.titleLarge)
-        Text("Шаг 1 из 3 · Зарегистрируй голос", style = MaterialTheme.typography.titleMedium)
-        Text("Нажми кнопку ниже. Разреши микрофон, если Android спросит. Затем три раза говори обычным голосом примерно по 4 секунды, пока TwinAI записывает образцы.", style = MaterialTheme.typography.bodyMedium)
+        Text("Дополнительная защита · Голос владельца", style = MaterialTheme.typography.titleMedium)
+        Text("Регистрация голоса необязательна: TwinAI может принимать команды и без неё. Если запишешь три образца, распознанные команды будут дополнительно сверяться с твоим голосом. При включённой проверке чужой голос будет отклонён.", style = MaterialTheme.typography.bodyMedium)
         Button(
             onClick = {
                 val enroll = Intent(context, HubVoiceService::class.java).setAction(HubVoiceService.ACTION_ENROLL_OWNER)
@@ -226,18 +226,18 @@ fun HubTab() {
                 }
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-        ) { Text("🎙 Записать мой голос — 3 этапа") }
+         ) { Text("🎙 Дополнительно защитить команды моим голосом — 3 этапа") }
         Text(voiceStatus, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-        Text("Шаг 2 из 3 · Запусти прослушивание", style = MaterialTheme.typography.titleMedium)
+        Text("Запусти прослушивание", style = MaterialTheme.typography.titleMedium)
         Text(
             if (voiceActive || active) "TwinAI сейчас работает в фоне. Чтобы остановить, нажми «Остановить TwinAI» выше или кнопку в уведомлении."
-            else "После регистрации нажми «Запустить TwinAI» вверху этого раздела. Должно появиться уведомление «TwinAI активен».",
+            else "Нажми «Запустить TwinAI» вверху этого раздела. Регистрация голоса для старта не требуется.",
             style = MaterialTheme.typography.bodyMedium
         )
-        Text("Шаг 3 из 3 · Начни разговор", style = MaterialTheme.typography.titleMedium)
+        Text("Начни разговор", style = MaterialTheme.typography.titleMedium)
         Text("Скажи: «Твин, привет». Дождись ответа. Затем можешь задавать вопросы без повторного слова «Твин» в течение двух минут. Чтобы закончить, скажи: «заверши разговор».", style = MaterialTheme.typography.bodyMedium)
         Text("Примеры команд: «Твин, открой YouTube», «Твин, открой настройки Wi-Fi», «Твин, прочитай экран», «Твин, сделай громче».", style = MaterialTheme.typography.bodySmall)
-        Text("Важно: распознавание речи и проверка владельца выполняются на телефоне. Для ответов нейросети на сложные вопросы нужна загруженная локальная модель. Подключение второго телефона не требуется для простых встроенных команд. Голосовой профиль хранится в Android Keystore.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Важно: распознавание речи выполняется локально. Голосовой профиль, если ты его зарегистрировал, хранится в Android Keystore и используется как дополнительная проверка. Для сложных задач нужна загруженная локальная модель или подключённый Склад. Android всё равно требует системные разрешения для микрофона и управления экраном.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Divider()
         Text("Приложения на телефоне · нажми для запуска")
         LazyColumn(modifier = Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

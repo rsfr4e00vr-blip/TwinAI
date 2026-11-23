@@ -30,15 +30,20 @@ class SherpaModelInstaller(context: Context) {
         }.onFailure {
             onProgress("T-one недоступна; использую резервное распознавание Vosk: ${it.message}")
         }
+        onProgress("Модель распознавания речи готова; озвучивание использует голос Android")
+    }
+
+    /** Download the optional speaker-verification model only when the owner enables voice lock. */
+    suspend fun ensureSpeakerModel(onProgress: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
+        root.mkdirs()
         if (!speakerFile.isFile || speakerFile.length() != SPEAKER_SIZE || sha256(speakerFile) != SPEAKER_SHA256) {
-            onProgress("Загружаю модель распознавания владельца…")
+            onProgress("Загружаю дополнительную модель проверки голоса владельца…")
             speakerFile.delete()
             download(SPEAKER_URL, speakerFile)
             require(speakerFile.length() == SPEAKER_SIZE && sha256(speakerFile) == SPEAKER_SHA256) {
                 "Контрольная сумма модели распознавания владельца не совпала"
             }
         }
-        onProgress("Модели распознавания речи готовы; озвучивание использует голос Android")
     }
 
     fun isCommandAsrReady(): Boolean =

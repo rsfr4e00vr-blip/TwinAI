@@ -7,11 +7,22 @@ internal object VoiceCommandParser {
         "запусти ", "включи приложение ", "включи "
     )
 
+    // Broad spoken imperatives must be routed to the task executor, not plain chat.
     private val taskPrefixes = listOf(
         "сделай ", "найди ", "открой ", "запусти ", "нажми ", "перейди ",
         "прокрути ", "введи ", "прочитай ", "покажи ", "создай ", "удали ",
         "отправь ", "установи ", "измени ", "включи ", "выключи ", "скачай ",
-        "загрузи ", "проверь ", "сохрани ", "выполни ", "поставь ", "найди на экране "
+        "загрузи ", "проверь ", "сохрани ", "выполни ", "поставь ", "найди на экране ",
+        "позвони ", "набери ", "напиши ", "ответь ", "перешли ", "поделись ",
+        "добавь ", "убери ", "очисти ", "перемести ", "скопируй ", "вставь ",
+        "сфотографируй", "сделай фото", "сделай снимок", "сделай скриншот",
+        "запиши ", "отключи ", "подключи ", "перезагрузи ", "разбуди ",
+        "разблокируй ", "заблокируй ", "поставь будильник", "создай напоминание",
+        "установи таймер", "отмени ", "останови "
+    )
+    private val modalTaskPrefixes = listOf(
+        "можешь ", "можешь ли ", "сможешь ", "сможешь ли ", "пожалуйста, ",
+        "пожалуйста ", "мне нужно ", "мне надо ", "надо ", "нужно "
     )
 
     fun shouldStartConversation(phrase: String): Boolean {
@@ -26,21 +37,39 @@ internal object VoiceCommandParser {
 
     fun isAgentTask(phrase: String): Boolean {
         val normalized = phrase.trim().lowercase().replace('ё', 'е')
-        return taskPrefixes.any { normalized.startsWith(it) } ||
-            normalized.contains("на телефоне ") ||
-            normalized.contains("в приложении ")
+            .replace(Regex("[,!?;:]+"), " ")
+            .replace(Regex("\\s+"), " ")
+        if (taskPrefixes.any { normalized.startsWith(it) }) return true
+        if (normalized.contains("на телефоне ") || normalized.contains("в приложении ")) return true
+        val unwrapped = modalTaskPrefixes.firstOrNull { normalized.startsWith(it) }
+            ?.let { normalized.removePrefix(it).trim() } ?: return false
+        return taskPrefixes.any { unwrapped.startsWith(it) } ||
+            listOf("позвонить ", "набрать ", "написать ", "отправить ", "открыть ",
+                "запустить ", "включить ", "выключить ", "поставить ", "создать ",
+                "удалить ", "найти ", "сфотографировать ", "сделать скриншот",
+                "перезагрузить ", "заблокировать ").any { unwrapped.startsWith(it) }
     }
 
+    /** Only parse standalone app launches; compound requests and phone toggles go to AgentRunner. */
     fun appNameFromPhrase(phrase: String): String? {
         val trimmed = phrase.trim()
-        val normalized = trimmed.lowercase()
+        val normalized = trimmed.lowercase().replace('ё', 'е')
         if (normalized in setOf("открой", "запусти", "включи")) return ""
         val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return null
         val requested = trimmed.drop(prefix.length)
             .replace(Regex("^(мне|пожалуйста)\\s+", RegexOption.IGNORE_CASE), "")
             .trim().trimEnd('.', ',', '!', '?')
         if (requested.isBlank()) return ""
-        return when (requested.lowercase().replace('ё', 'е')) {
+        val target = requested.lowercase().replace('ё', 'е')
+        if (Regex("\\s+(?:и|а потом|затем|после этого|и сразу|потом)\\s+").containsMatchIn(target)) return null
+        if (Regex("\\b(отправь|напиши|нажми|найди|введи|прочитай|прокрути|удали|создай|сохрани|покажи|перейди|открой раздел|позвони|набери|ответь|перешли|сфотографируй|сделай скриншот)\\b").containsMatchIn(target)) return null
+        if (target in setOf("музыку", "фонарик", "bluetooth", "блютуз", "wi-fi", "wifi", "вайфай",
+            "интернет", "мобильный интернет", "точку доступа", "звук", "громкость", "экран",
+            "яркость", "камеру", "скриншот", "режим полета", "авиарежим", "наушники",
+            "настройки мобильной сети", "настройки сети", "настройки уведомлений",
+            "настройки специальных возможностей", "настройки приложений",
+            "настройки конфиденциальности", "настройки местоположения", "настройки батареи")) return null
+        return when (target) {
             "ютуб", "ютьюб", "youtube" -> "YouTube"
             "телеграм", "телеграмм" -> "Telegram"
             "хром" -> "Chrome"

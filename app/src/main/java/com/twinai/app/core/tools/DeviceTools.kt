@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.provider.AlarmClock
+import android.provider.CalendarContract
+import android.provider.ContactsContract
 import com.twinai.app.core.agent.AgentTool
 import com.twinai.app.core.agent.ToolResult
 import com.twinai.app.hub.AppNameMatcher
@@ -112,35 +115,104 @@ class DeviceControlTool(private val context: Context) : AgentTool {
         }
         val result = service.performAction(action, args)
             ?: return ToolResult(false, "Неизвестное действие «$action»")
-        val failed = result.contains("не дал", true) || result.startsWith("Не ") || result.startsWith("Android отклонил")
+        val failed = listOf("не дал", "не разрешил", "не поддерживает", "не удалось", "не нашла", "не вижу", "не дождалась", "не указан", "некоррект", "ошибка", "отклонил", "сначала выбери", "нужна координата", "назови две координаты", "назови четыре координаты").any { result.contains(it, ignoreCase = true) }
         return ToolResult(!failed, result)
     }
 }
 
 class SystemActionTool(private val context: Context) : AgentTool {
     override val name = "system_action"
-    override val description = """system_action {"action":"wifi_settings|settings|open_url","url":"..."} — открыть системный экран или ссылку (нужно подтверждение)"""
+    override val description = """system_action — открыть встроенные действия Android с подтверждением владельца:
+- {"action":"wifi_settings|bluetooth_settings|mobile_network_settings|display_settings|sound_settings|accessibility_settings|notification_settings|settings"}
+- {"action":"open_url","url":"https://..."}
+- {"action":"dial","phone":"+380..."} — открыть набор номера, не звонить автоматически
+- {"action":"sms_compose","phone":"+380...","body":"текст"} — открыть черновик SMS, не отправлять автоматически
+- {"action":"camera"} — открыть камеру
+- {"action":"set_alarm","hour":7,"minute":30,"message":"Будильник"}
+- {"action":"set_timer","seconds":300,"message":"Таймер"}
+- {"action":"calendar_event","title":"...","start_ms":0,"end_ms":0}
+- {"action":"contacts"} — открыть контакты
+- {"action":"app_settings","package":"com.example.app"} — настройки приложения
+Звонки, отправка сообщений и сохранение событий требуют отдельного подтверждения в соответствующем Android-приложении."""
     override val requiresApproval = true
     override suspend fun execute(input: String): ToolResult {
         val a = jsonArgs(input)
         val intent: Intent = when (a.optString("action")) {
             "wifi_settings" -> Intent(Settings.ACTION_WIFI_SETTINGS)
             "bluetooth_settings" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            "mobile_network_settings" -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
             "display_settings" -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
             "sound_settings" -> Intent(Settings.ACTION_SOUND_SETTINGS)
             "accessibility_settings" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            "notification_settings" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             "settings" -> Intent(Settings.ACTION_SETTINGS)
+            "dial" -> {
+                val phone = a.optString("phone").trim()
+                if (phone.isBlank() || !phone.matches(Regex("[+0-9() .-]{3,24}")))
+                    return ToolResult(false, "Укажи корректный номер телефона.")
+                Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", phone, null))
+            }
+            "sms_compose" -> {
+                val phone = a.optString("phone").trim()
+                if (phone.isBlank() || !phone.matches(Regex("[+0-9() .-]{3,24}")))
+                    return ToolResult(false, "Укажи корректный номер телефона.")
+                Intent(Intent.ACTION_SENDTO, android.net.Uri.fromParts("smsto", phone, null)).apply {
+                    putExtra("sms_body", a.optString("body").take(2000))
+                }
+            }
+            "camera" -> Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+            "set_alarm" -> {
+                val hour = a.optInt("hour", -1)
+                val minute = a.optInt("minute", -1)
+                if (hour !in 0..23 || minute !in 0..59)
+                    return ToolResult(false, "Для будильника укажи час 0–23 и минуту 0–59.")
+                Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                    putExtra(AlarmClock.EXTRA_HOUR, hour)
+                    putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                    putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("message", "TwinAI"))
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                }
+            }
+            "set_timer" -> {
+                val seconds = a.optInt("seconds", -1)
+                if (seconds !in 1..86_400) return ToolResult(false, "Таймер должен быть от 1 до 86400 секунд.")
+                Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                    putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                    putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("message", "TwinAI"))
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                }
+            }
+            "calendar_event" -> {
+                val title = a.optString("title").trim()
+                val start = a.optLong("start_ms", -1L)
+                val end = a.optLong("end_ms", -1L)
+                if (title.isBlank() || start <= 0L || end <= start)
+                    return ToolResult(false, "Для события нужны название, время начала и окончания в Unix milliseconds.")
+                Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).apply {
+                    putExtra(CalendarContract.Events.TITLE, title.take(160))
+                    putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+                    putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end)
+                }
+            }
+            "contacts" -> Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI)
+            "app_settings" -> {
+                val pkg = a.optString("package").trim()
+                if (pkg.isBlank() || !pkg.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")))
+                    return ToolResult(false, "Укажи корректный package установленного приложения.")
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))
+            }
             "open_url" -> {
                 val url = a.optString("url")
                 if (!url.startsWith("http://") && !url.startsWith("https://")) return ToolResult(false, "Нужен http(s) адрес")
                 Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
             }
-            else -> return ToolResult(false, "Неизвестное действие. Доступны: wifi_settings, bluetooth_settings, display_settings, sound_settings, accessibility_settings, settings, open_url")
+            else -> return ToolResult(false, "Неизвестное действие. Проверь список поддерживаемых system_action.")
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching {
             context.startActivity(intent)
-            ToolResult(true, "Открываю ${a.optString("action")}")
+            ToolResult(true, "Android открыл экран для действия «${a.optString("action")}». Проверь результат; звонок, отправка SMS и сохранение события не выполняются автоматически.")
         }.getOrElse { ToolResult(false, "Не удалось открыть: ${it.message}") }
     }
 }

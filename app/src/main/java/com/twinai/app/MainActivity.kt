@@ -110,7 +110,7 @@ private fun Dashboard(context: android.content.Context) {
                     OptimizerCard(snapshot)
                 }
             }
-            Text("TwinAI 0.17.2 · агент и синхронизация памяти · Склад и Клиент", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
+            Text("TwinAI 0.17.4 · голосовое управление · Склад и Клиент", color = Color(0xFF647586), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

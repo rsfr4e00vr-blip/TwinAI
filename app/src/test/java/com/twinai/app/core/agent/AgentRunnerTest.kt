@@ -11,9 +11,12 @@ import org.junit.Test
 class AgentRunnerTest {
     private class ScriptedModel(private val responses: MutableList<String>) : TextModel {
         override val label = "test-model"
+        var calls = 0
         override fun isReady() = true
-        override fun complete(messages: List<ChatMessage>, onToken: (String) -> Unit): String =
-            responses.removeAt(0)
+        override fun complete(messages: List<ChatMessage>, onToken: (String) -> Unit): String {
+            calls++
+            return responses.removeAt(0)
+        }
     }
 
     private class FailingTool(override val requiresApproval: Boolean = false) : AgentTool {

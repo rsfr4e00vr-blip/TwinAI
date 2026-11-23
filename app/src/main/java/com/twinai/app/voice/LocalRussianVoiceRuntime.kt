@@ -62,6 +62,12 @@ class LocalRussianVoiceRuntime(
         onState("Локальное голосовое управление остановлено")
     }
 
+    /** Permanently release the worker when the owning Android service is destroyed. */
+    fun destroy() {
+        stop()
+        worker.shutdownNow()
+    }
+
     fun isRunning(): Boolean = running.get()
 
     fun requestOwnerEnrollment() {
@@ -191,6 +197,19 @@ class LocalRussianVoiceRuntime(
                 if (enrollmentRequested) {
                     enrollmentRequested = false
                     releaseCommandStream()
+                    if (extractor == null) {
+                        runBlocking { installer.ensureSpeakerModel(onProgress = onState) }
+                        val speaker = installer.speakerFile
+                        require(speaker.isFile) { "Дополнительная модель проверки голоса не установлена" }
+                        extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
+                            config = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(
+                                model = speaker.absolutePath,
+                                numThreads = 2,
+                                debug = false,
+                                provider = "cpu"
+                            )
+                        )
+                    }
                     performEnrollment(activeRecorder)
                     utterance.clear()
                     armWakeWord()
@@ -355,12 +374,20 @@ class LocalRussianVoiceRuntime(
             continueListeningForCommand(audioRecord, "Скажи команду чуть длиннее, чтобы я могла проверить голос.")
             return
         }
-        val enrolled = identity.load()
-        if (enrolled == null || cosine(enrolled, embedding) < OWNER_THRESHOLD) {
-            conversationUntilMs = 0L
-            armWakeWord()
-            onState("Голос не совпал с зарегистрированным владельцем. Команда не выполнена.")
-            return
+        if (identity.hasOwner()) {
+            val enrolled = identity.load()
+            if (enrolled == null) {
+                conversationUntilMs = 0L
+                armWakeWord()
+                onState("Профиль голоса повреждён или недоступен. Повтори регистрацию владельца; команда не выполнена.")
+                return
+            }
+            if (cosine(enrolled, embedding) < OWNER_THRESHOLD) {
+                conversationUntilMs = 0L
+                armWakeWord()
+                onState("Голос не совпал с зарегистрированным владельцем. Команда не выполнена.")
+                return
+            }
         }
         val conversationalText = normalize(commandText)
         val endConversation = conversationalText in setOf(

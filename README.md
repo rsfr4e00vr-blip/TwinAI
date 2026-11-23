@@ -1,8 +1,8 @@
 # TwinAI — Local-first Android AI Agent
 
-**Current development: 0.17.2 agent and sync update (Android device validation required)**
+**Current development: 0.17.5 device-profile update (Android device validation required)**
 
-**Stage 11 · version 0.17.2 (owner-controlled agent + learned-data sync)**
+**Stage 13 · version 0.17.5 (voice control + owner-controlled agent + learned-data sync)**
 
 Один установленный APK TwinAI поддерживает обе роли: телефон-Склад (Master) хранит и запускает интеллект, память, проекты и инструменты; второй телефон с тем же TwinAI (Client) подключается к нему. Отдельные приложения-компаньоны, Shizuku, ADB или PocketPal не нужны. На обоих телефонах используется одно приложение; сетевое сопряжение выполняется через встроенный экран Devices.
 
@@ -10,7 +10,7 @@
 
 | Модуль | Состояние |
 |--------|-----------|
-| Jetpack Compose UI + тёмная тема + аватар + переключаемый полноэкранный режим | Реализовано в 0.12.0; CI и устройство требуют проверки |
+| Автовыбор ролей по устройству (Redmi 10C → Склад, OPPO Reno5 Lite/CPH2205 → Мастер) только при первом запуске; ручной выбор всегда сохраняется | Добавлено в 0.17.5; проверка на реальных устройствах нужна |\n| Jetpack Compose UI + тёмная тема + аватар + переключаемый полноэкранный режим | Реализовано в 0.12.0; CI и устройство требуют проверки |
 | Диагностика устройства (батарея, RAM, температура, история) | Готово |
 | Долговременная память + база знаний (txt/md/код) | Готово |
 | Агент с инструментами (файлы, zip, remember, web_fetch, backup…), до 40 шагов на задачу и повторная попытка исправить ошибочный JSON | Реализовано; качество зависит от выбранной модели |
@@ -20,6 +20,7 @@
 | Выбор локальной GGUF-модели на Складе | Qwen2.5 0.5B и Qwen2.5-Coder 1.5B; безопасная загрузка и импорт GGUF |
 | Подключение к внешнему `llama-server` | Резервный backend |
 | Потоковый чат, голос (локальный STT + системный TTS), импорт документов | Исходники реализованы; проверка на устройстве нужна |
+| Голосовые Android-действия: набор номера, SMS-черновик, камера, будильник, таймер, календарь, контакты, системные настройки | Добавлены системные Intent-маршруты; доступность зависит от приложений Android и подтверждения владельца |
 | Запуск приложений с небольшими ошибками распознавания названия | Реализован консервативный fuzzy-поиск; неоднозначные совпадения отклоняются |
 | Анализ экрана | Чтение доступного Android Accessibility-дерева и анализ текста локальной LLM; визуальное понимание произвольных изображений пока не реализовано |
 
@@ -30,6 +31,10 @@
 Режим агента включён по умолчанию в чате, а пользовательский переключатель запоминает выбор. Когда Клиент подключён и привязан к Склада, TwinAI один раз автоматически пытается передать локальные обученные заметки, документы базы знаний, навыки и факты профиля. Вкладка Devices также содержит кнопку **«Синхронизировать обучение на Склад»** для повторного запуска. Передача выполняется последовательно через тот же авторизованный API и выбранный адрес подключения: LAN/Wi-Fi, точку доступа, Bluetooth PAN, VPN или HTTPS relay. Повторный запуск не должен создавать копии заметок и навыков: импортированные документы получают стабильное пространство имён для каждого Клиента и обновляют свою копию при изменении. Данные на Складе не удаляются. История переписки и пароли в эту синхронизацию не входят.
 
 Агент выполняет до 40 шагов за одну задачу, а при неверном JSON-ответе модели может дважды попросить исправить формат. Это защита от зацикливания, а не обещание бесконечного или гарантированно успешного выполнения любой команды. Файловые изменения требуют отдельного подтверждения владельца даже при Autopilot.
+
+## Голосовое управление
+
+См. [`docs/VOICE_CONTROL.md`](docs/VOICE_CONTROL.md). Регистрация голоса владельца необязательна; при наличии профиля он используется как дополнительная проверка. Для управления экраном нужно включить службу специальных возможностей Android. Звонки и SMS открываются в системном приложении и не отправляются без отдельного подтверждения.
 
 ## Подключение через интернет и мобильную сеть
 
@@ -136,3 +141,14 @@ Accessibility controls are enabled directly in Android settings and include navi
 - Brightness and screen-timeout voice/agent controls use TwinAI's built-in Android Settings API. They require the user to grant Modify system settings. No Shizuku app or Shizuku API is used.
 - System animation-scale changes and force-stopping other apps are explicitly unsupported without privileged ADB/Shizuku/root access; TwinAI reports this instead of pretending the action succeeded.
 - Fixed duplicate manifest query declarations and reviewed missing Shizuku bridge references.
+
+## TwinAI 0.17.4 — local device execution with Warehouse inference
+- Paired Client uses Warehouse inference while executing phone tools and showing approvals locally on the phone that heard the voice request.
+- Compound voice commands no longer get swallowed by fuzzy app-name matching; flashlight/music/Bluetooth toggles route to the agent.
+- Clickable Accessibility parent resolution and more accurate failure classification.
+- Relay startup is cancelled when Warehouse is stopped; the existing server watchdog remains active only while the owner keeps Warehouse running.
+- VersionCode 25 / 0.17.4-voice-execution. Full Android build and physical-device verification required.
+
+- API v3 inference request limit supports up to 128 chat messages / 200,000 characters so the 40-step agent budget does not hit an earlier message-count cap.
+
+- Added a separate, persistent **Full Access** owner switch on both Warehouse and Client. When explicitly enabled, it skips TwinAI's per-action approval prompts for registered tools; Android permissions and protected system boundaries still apply. It is off by default.

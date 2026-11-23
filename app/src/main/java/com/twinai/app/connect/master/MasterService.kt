@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.twinai.app.core.TwinCore
@@ -17,6 +19,25 @@ import com.twinai.app.core.agent.ApprovalGate
 /** Keeps the Master server alive in the background (foreground service with a visible notification). */
 class MasterService : Service() {
     private var cpuWakeLock: PowerManager.WakeLock? = null
+    @Volatile private var warehouseActive = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val serverWatchdog = object : Runnable {
+        override fun run() {
+            if (!warehouseActive) return
+            val server = MasterServer.current ?: MasterServer(applicationContext, TwinCore.get(this@MasterService))
+                .also { MasterServer.current = it }
+            if (!server.running && !server.isStarting) {
+                runCatching {
+                    server.start { state ->
+                        getSystemService(NotificationManager::class.java)
+                            .notify(NOTIFICATION_ID, masterNotification(state))
+                    }
+                    if (server.pairingCode == null) server.newPairingCode()
+                }
+            }
+            mainHandler.postDelayed(this, SERVER_WATCHDOG_INTERVAL_MS)
+        }
+    }
     @Volatile private var approvalRequest: ApprovalGate.Request? = null
     private var approvalListenerRegistered = false
     private val approvalListener: (ApprovalGate.Request?) -> Unit = { request ->
@@ -65,6 +86,8 @@ class MasterService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            warehouseActive = false
+            mainHandler.removeCallbacks(serverWatchdog)
             TwinCore.get(this).gate.removePendingListener(approvalListener)
             approvalListenerRegistered = false
             WarehouseRelayClient.stopActive()
@@ -98,6 +121,9 @@ class MasterService : Service() {
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(1, n)
         holdCpuWhileServerRuns()
+        warehouseActive = true
+        mainHandler.removeCallbacks(serverWatchdog)
+        mainHandler.postDelayed(serverWatchdog, SERVER_WATCHDOG_INTERVAL_MS)
         val server = MasterServer.current ?: MasterServer(applicationContext, TwinCore.get(this)).also { MasterServer.current = it }
         runCatching {
             server.start { state ->
@@ -107,14 +133,16 @@ class MasterService : Service() {
             // "generate code" step after starting the Warehouse.
             if (server.pairingCode == null) server.newPairingCode()
         }
-        Thread {
-            try { Thread.sleep(1200) } catch (_: InterruptedException) { return@Thread }
-            runCatching { WarehouseRelayClient.startSaved(applicationContext) }
-        }.start()
+        mainHandler.postDelayed({
+            // The owner may stop Warehouse during this delay; never revive its relay afterwards.
+            if (warehouseActive) runCatching { WarehouseRelayClient.startSaved(applicationContext) }
+        }, 1200)
         return START_STICKY
     }
 
     override fun onDestroy() {
+        warehouseActive = false
+        mainHandler.removeCallbacks(serverWatchdog)
         TwinCore.get(this).gate.removePendingListener(approvalListener)
         approvalListenerRegistered = false
         WarehouseRelayClient.stopActive()
@@ -125,6 +153,7 @@ class MasterService : Service() {
     }
 
     companion object {
+        private const val SERVER_WATCHDOG_INTERVAL_MS = 15_000L
         const val ACTION_STOP = "com.twinai.app.STOP_MASTER"
         const val ACTION_APPROVE = "com.twinai.app.APPROVE_AGENT_ACTION"
         const val ACTION_DENY = "com.twinai.app.DENY_AGENT_ACTION"

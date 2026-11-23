@@ -1,7 +1,9 @@
 package com.twinai.app.core
 
 import android.content.Context
+import android.os.Build
 import com.twinai.app.LocalAgentStore
+import com.twinai.app.device.DeviceRoleDefaults
 import com.twinai.app.core.agent.AgentRunner
 import com.twinai.app.core.agent.AgentTask
 import com.twinai.app.core.agent.ApprovalGate
@@ -24,6 +26,27 @@ import kotlinx.coroutines.runBlocking
 /** The single TwinAI brain shared by the UI, voice service and remote Client devices. */
 class TwinCore private constructor(private val appContext: Context) {
     private val prefs = appContext.getSharedPreferences("twinai_core", Context.MODE_PRIVATE)
+
+    init {
+        // Suggest the owner's intended two-phone topology on first install only.
+        // Never overwrite a role the owner has already selected manually.
+        if (!prefs.contains("role")) {
+            val suggested = DeviceRoleDefaults.recommendedRole(
+                manufacturer = Build.MANUFACTURER,
+                brand = Build.BRAND,
+                model = Build.MODEL,
+                product = Build.PRODUCT,
+                device = Build.DEVICE,
+            )
+            prefs.edit()
+                .putString("role", suggested ?: DeviceRoleDefaults.WAREHOUSE)
+                .putBoolean("role_auto_assigned", suggested != null)
+                .apply()
+        }
+    }
+
+    val roleWasAutoAssigned: Boolean
+        get() = prefs.getBoolean("role_auto_assigned", false)
     val store = LocalAgentStore(appContext)
     val memory = LocalMemoryStore(appContext)
     val chatArchive = ChatArchive(appContext)
@@ -32,7 +55,9 @@ class TwinCore private constructor(private val appContext: Context) {
     private val conversationId = prefs.getString("active_conversation_id", null)
         ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("active_conversation_id", it).apply() }
     val journal = TaskQueueStore(appContext)
-    val gate = ApprovalGate(prefs.getBoolean("autopilot", true))
+    val gate = ApprovalGate(prefs.getBoolean("autopilot", true)).apply {
+        fullAccess = prefs.getBoolean("full_access", false)
+    }
     private val sandbox = Sandbox(store.projects)
     val knowledge = com.twinai.app.core.memory.KnowledgeBase(store.knowledge)
     private val backups = com.twinai.app.core.memory.BackupManager(store.memory.parentFile!!)
@@ -55,7 +80,7 @@ class TwinCore private constructor(private val appContext: Context) {
 
     var role: String
         get() = prefs.getString("role", "master") ?: "master"
-        set(v) { prefs.edit().putString("role", v).apply() }
+        set(v) { prefs.edit().putString("role", v).putBoolean("role_auto_assigned", false).apply() }
     var modelUrl: String
         get() = prefs.getString("model_url", "http://127.0.0.1:8080") ?: "http://127.0.0.1:8080"
         set(v) { prefs.edit().putString("model_url", v.trim().trimEnd('/')).apply() }
@@ -168,8 +193,12 @@ class TwinCore private constructor(private val appContext: Context) {
     fun teachSkill(name: String, instructions: String, tags: String = ""): String =
         skills.teach(name, instructions, tags)
 
-    @Synchronized fun runTask(prompt: String, onEvent: (String) -> Unit = {}): AgentTask {
-        val runner = AgentRunner(model(), tools, gate, { q ->
+    @Synchronized fun runTask(
+        prompt: String,
+        onEvent: (String) -> Unit = {},
+        modelOverride: TextModel? = null
+    ): AgentTask {
+        val runner = AgentRunner(modelOverride ?: model(), tools, gate, { q ->
             (listOf(profile.promptBlock()).filter { it.isNotBlank() }.map { "Профиль пользователя:\n$it" } +
                 memory.search(q, 3).map { "- ${it.text}" } +
                 knowledge.search(q, 2).map { "- [${it.file}] ${it.snippet.take(500)}" } +

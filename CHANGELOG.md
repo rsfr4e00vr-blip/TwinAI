@@ -1,3 +1,13 @@
+## 0.17.5 — device-specific Warehouse / Client setup\n- First-install device detection suggests Redmi 10C as Warehouse and OPPO Reno5 Lite (CPH2205) as Client.\n- Automatic role suggestion runs only when no role has previously been saved; manual owner selection is preserved across restarts and upgrades.\n- Added pure Kotlin unit tests for supported device identifiers and unknown-device fallback.\n- Updated device topology documentation and app versionCode 26 / versionName 0.17.5-device-profiles.\n- Android CI, installation on both named phones, and actual voice/network tests remain release gates.\n\n## 0.17.3 — voice control reliability and Android actions
+- Voice owner enrollment is optional for basic use. If a voice profile exists, recognized commands are checked against it; otherwise voice commands remain available and sensitive Agent tools still use approval.
+- Expanded spoken-action classification for calling, messaging, alarms, timers, camera, screenshots, connectivity, app settings and common modal requests such as “can you…”.
+- Normalizes spoken punctuation before matching command intent, fixing phrases such as “Проверь, что на экране”.
+- Added Android intents for dialer, SMS drafts, camera, alarm/timer creation, calendar event creation, contacts, and app/notification/network settings. Sending, calling, and saving are not silently performed.
+- Agent JSON correction retries remain capped at two; bounded task limit remains 40 steps.
+- Added parser and agent recovery regression tests.
+- Added a Warehouse server watchdog that retries an unexpectedly stopped local server every 15 seconds while the owner keeps the foreground service active.
+- Android versionCode 24 / versionName 0.17.3-voice-control. Full Android build and physical-device validation remain required.
+
 ## 0.17.2 — owner-controlled agent and learned-data sync
 - Chat starts in Agent mode by default and remembers the owner's choice.
 - Added repeatable Client → Warehouse sync for notes, knowledge documents, skills and profile facts.
@@ -93,3 +103,13 @@
 - Expanded AccessibilityService with explicit text input, screen text reading, long-press, gestures, quick settings, power dialog, split-screen and media volume controls.
 - Added editable memory/profile/history/knowledge/skill management and Warehouse API v2 endpoints.
 - Full Gradle build and real-device verification are still release gates; do not treat this development branch as device-certified.
+## 0.17.4 — local phone execution and voice parser fixes
+- Added Warehouse inference API v3 and local Client-side tool execution.
+- Improved compound voice routing, Accessibility clicks, and error reporting.
+- Prevented delayed relay startup after an explicit Warehouse Stop.
+- VersionCode 25 / 0.17.4-voice-execution.
+
+
+## Full Access owner opt-in
+- Added a persistent Full Access switch, disabled by default, to bypass TwinAI's per-action approval prompts after the owner explicitly enables it on the device being controlled.
+- Android runtime permissions, protected screens, password fields and privileged system APIs remain enforced.

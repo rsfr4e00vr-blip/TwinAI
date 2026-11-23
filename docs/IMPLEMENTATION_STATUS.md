@@ -124,3 +124,12 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Increased the per-task agent step ceiling from 24 to 40 and added up to two JSON-format correction attempts. The ceiling remains finite to prevent runaway tasks.
 - Autopilot no longer skips owner approval for file writes. Android permissions and protected OS operations remain enforced by the platform.
 - Android build and physical two-phone testing are not confirmed in this environment; run the GitHub Actions Android workflow and validate on the actual device before treating the release as production-ready.
+
+
+## 0.17.3 voice control update (2026-11-23)
+- Voice owner enrollment is optional. If a profile exists, it is checked; without one, voice commands remain available while sensitive Agent tools still require owner approval.
+- Voice intent parsing routes a wider set of spoken actions to AgentRunner and normalizes punctuation.
+- SystemActionTool opens Android dialer, SMS draft, camera, alarm/timer, calendar, contacts, and settings screens. These are Android UI hand-offs, not silent call/message/payment execution.
+- Warehouse foreground service checks the local HTTP server every 15 seconds and attempts restart after unexpected socket closure. Explicit owner Stop disables the watchdog; Android/OEM policies can still stop services.
+- Parser tests and agent JSON recovery tests added. Full Android CI and target-device microphone, voice, Accessibility, and two-phone tests remain release gates.
+- Android versionCode 24 / versionName 0.17.3-voice-control.

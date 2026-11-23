@@ -2,6 +2,8 @@ package com.twinai.app.connect.client
 
 import android.content.Context
 import org.json.JSONObject
+import org.json.JSONArray
+import com.twinai.app.core.ai.ChatMessage
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -249,6 +251,21 @@ class MasterClient(context: Context) {
         } finally {
             c.disconnect()
         }
+    }
+
+    /** Remote inference only; the paired Client executes Android tools locally. */
+    fun complete(messages: List<ChatMessage>): String {
+        check(paired) { "Мастер не привязан к Склада." }
+        require(messages.size in 1..128) { "Недопустимое количество сообщений." }
+        val payload = JSONArray(); var totalChars = 0
+        messages.forEach { message ->
+            require(message.role in setOf("system", "user", "assistant")) { "Недопустимая роль сообщения." }
+            totalChars += message.content.length
+            require(totalChars <= 200_000) { "Контекст запроса слишком большой." }
+            payload.put(JSONObject().put("role", message.role).put("content", message.content))
+        }
+        val response = call("/v1/model/complete", "POST", JSONObject().put("messages", payload), timeoutMs = 180_000)
+        return response.optString("text").takeIf { it.isNotBlank() } ?: throw IOException("Склад вернул пустой ответ модели.")
     }
 
     fun task(prompt: String): String {
