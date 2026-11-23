@@ -1,3 +1,11 @@
+## 0.17.1 — safer app-name matching and capability clarity
+- Voice and Autopilot app launch now tolerate small transcription/typing mistakes in installed app names.
+- Russian app-name transliteration is supported for Latin-labelled apps.
+- Ambiguous fuzzy matches are rejected rather than opening the wrong application.
+- Documented existing mobile-data relay support and the fact that direct Bluetooth transport is not yet implemented.
+- Clarified that screen understanding currently uses Android Accessibility text, not general screenshot-based vision.
+- Android versionCode 22 / versionName 0.17.1-usability.
+
 ## 0.16.0 — safe Autopilot and approval controls
 - Autopilot preference persists across app restarts.
 - With Autopilot enabled, routine actions no longer interrupt the user: reading/searching the screen, basic navigation, opening apps, and sandboxed project file writing/export.
