@@ -371,8 +371,7 @@ class LocalRussianVoiceRuntime(
             speakWithMicPaused(audioRecord, "Хорошо. Я снова жду обращение «Твин».")
             return
         }
-        val startsConversation = conversationalText.contains("давай поговорим") ||
-            conversationalText == "поговорим" || conversationalText.contains("начнем разговор")
+        val startsConversation = com.twinai.app.hub.VoiceCommandParser.shouldStartConversation(conversationalText)
         conversationUntilMs = if (startsConversation || conversationUntilMs > System.currentTimeMillis()) {
             System.currentTimeMillis() + conversationWindowMs
         } else 0L
