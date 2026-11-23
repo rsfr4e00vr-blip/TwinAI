@@ -1,6 +1,6 @@
 # TwinAI phone autopilot
 
-TwinAI can run bounded multi-step tasks through Android Accessibility after the owner enables its Accessibility service. The agent reads visible text and content descriptions exposed by Accessibility, then reasons over that text with the configured language model.
+TwinAI can run bounded multi-step tasks through Android Accessibility after the owner enables its Accessibility service. The agent reads visible text/content descriptions plus available clickable roles and view IDs exposed by Accessibility, then reasons over that structured text with the configured language model.
 
 ## Execution loop
 
