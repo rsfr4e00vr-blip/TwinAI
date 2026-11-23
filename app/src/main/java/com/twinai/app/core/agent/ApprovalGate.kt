@@ -59,7 +59,7 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
 
     private companion object {
         val AUTOPILOT_SENSITIVE_LABEL = Regex(
-            "(?i)(отправ|send|оплат|pay|купить|buy|заказ|order|delete|удал|очист|clear|сброс|reset|publish|публи|пост|подпис|subscribe|разреш|allow|grant|transfer|перевод|confirm|подтверд|сохранить|save|войти|login|sign.?in|парол|password|банк|карт)"
+            "(?i)(отправ|send|оплат|pay|купить|buy|заказ|order|delete|удал|очист|clear|сброс|reset|publish|публи|пост|подпис|subscribe|разреш|allow|grant|transfer|перевод|confirm|подтверд|сохранить|save|войти|login|sign.?in|парол|password|банк|карт|включ|выключ|enable|disable|activate|deactivate|установить|install|uninstall|подключ|disconnect|connect)"
         )
     }
 
