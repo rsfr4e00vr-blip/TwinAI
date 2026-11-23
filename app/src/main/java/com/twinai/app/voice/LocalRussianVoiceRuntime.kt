@@ -284,11 +284,8 @@ class LocalRussianVoiceRuntime(
     }
 
     private fun beginCommandRecognition(prefix: FloatArray, audioRecord: AudioRecord) {
-        if (!identity.hasOwner()) {
-            onState("Сначала зарегистрируй голос владельца кнопкой «Записать мой голос».")
-            armWakeWord()
-            return
-        }
+        // Owner voice enrollment is an optional additional speaker check, not a prerequisite
+        // for wake-word recognition or ordinary voice commands.
         val recognizer = commandRecognizer
         releaseCommandStream()
         awaitingCommand = true
@@ -418,7 +415,11 @@ class LocalRussianVoiceRuntime(
         conversationUntilMs = if (startsConversation || conversationUntilMs > System.currentTimeMillis()) {
             System.currentTimeMillis() + conversationWindowMs
         } else 0L
-        onState(if (conversationUntilMs > 0L) "Разговор активен. Можешь говорить без повторного обращения «Твин»." else "Владелец подтверждён. Выполняю команду.")
+        onState(
+            if (conversationUntilMs > 0L) "Разговор активен. Можешь говорить без повторного обращения «Твин»."
+            else if (identity.hasOwner()) "Голос владельца подтверждён. Выполняю команду."
+            else "Команда распознана. Выполняю."
+        )
         if (conversationUntilMs == 0L) armWakeWord()
         executeCommandWithMicPaused(audioRecord, commandText)
     }
