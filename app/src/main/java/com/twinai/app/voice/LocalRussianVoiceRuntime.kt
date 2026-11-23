@@ -62,6 +62,12 @@ class LocalRussianVoiceRuntime(
         onState("Локальное голосовое управление остановлено")
     }
 
+    /** Permanently release the worker when the owning Android service is destroyed. */
+    fun destroy() {
+        stop()
+        worker.shutdownNow()
+    }
+
     fun isRunning(): Boolean = running.get()
 
     fun requestOwnerEnrollment() {

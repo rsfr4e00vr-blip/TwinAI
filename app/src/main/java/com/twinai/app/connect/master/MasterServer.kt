@@ -137,6 +137,7 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
         nsdRegistration = null
         nsdManager = null
         if (manager != null && registration != null) runCatching { manager.unregisterService(registration) }
+        pool.shutdownNow()
     }
 
     private fun sha(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }

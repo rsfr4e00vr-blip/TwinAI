@@ -255,12 +255,13 @@ class HubVoiceService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        controller?.destroy()
+        controller = null
+        // Runtime destruction emits a final callback, so persist the stopped state afterwards.
         getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
             .putBoolean("active", false)
             .putString("status", "Голосовой модуль остановлен")
             .apply()
-        controller?.destroy()
-        controller = null
         TwinCore.get(this).gate.removePendingListener(approvalListener)
         super.onDestroy()
     }
