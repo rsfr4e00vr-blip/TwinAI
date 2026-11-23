@@ -1,5 +1,6 @@
 package com.twinai.app.core.agent
 
+import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -39,11 +40,26 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
     private fun autopilotCanRunWithoutPrompt(tool: String, args: String): Boolean {
         if (tool == "write_file" || tool == "zip_project" || tool == "open_app") return true
         if (tool != "device_control") return false
-        val action = args.substringAfter("\"action\"", "").substringAfter(':', "").trim()
-            .removePrefix("\"").substringBefore('"').takeIf { it.isNotBlank() } ?: return false
-        return action in setOf(
-            "read_screen", "find_text", "system_info", "system_brightness_read",
-            "back", "home", "recents", "notifications", "scroll_up", "scroll_down"
+
+        val json = runCatching { JSONObject(args) }.getOrNull() ?: return false
+        val action = json.optString("action")
+        return when (action) {
+            "read_screen", "find_text", "wait_for_text", "system_info", "system_brightness_read",
+            "back", "home", "recents", "notifications", "scroll_up", "scroll_down" -> true
+            // Typing into a normal field is reversible; the accessibility bridge blocks password fields.
+            "set_text" -> json.optString("text").length <= 4000
+            // Allow ordinary navigation/choice buttons, but keep consequential actions owner-approved.
+            "click_text" -> {
+                val label = json.optString("text").trim()
+                label.isNotBlank() && !AUTOPILOT_SENSITIVE_LABEL.containsMatchIn(label)
+            }
+            else -> false
+        }
+    }
+
+    private companion object {
+        val AUTOPILOT_SENSITIVE_LABEL = Regex(
+            "(?i)(отправ|send|оплат|pay|купить|buy|заказ|order|delete|удал|очист|clear|сброс|reset|publish|публи|пост|подпис|subscribe|разреш|allow|grant|transfer|перевод|confirm|подтверд|сохранить|save|войти|login|sign.?in|парол|password|банк|карт)"
         )
     }
 
