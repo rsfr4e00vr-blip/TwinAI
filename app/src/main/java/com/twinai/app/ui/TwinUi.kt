@@ -237,7 +237,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
     var url by remember { mutableStateOf(core.modelUrl) }
     var autopilot by remember { mutableStateOf(core.gate.autopilot) }
     var code by remember { mutableStateOf<String?>(MasterServer.current?.pairingCode) }
-    var serverAddress by remember { mutableStateOf(MasterServer.localIp()?.let { "$it:8765" } ?: "Поиск адреса…") }
+    var serverAddress by remember { mutableStateOf(MasterServer.localAddresses().joinToString("\n") { "$it:8765" }.ifBlank { "Поиск адреса…" }) }
     var selectedId by remember { mutableStateOf(core.selectedModelId) }
     var installed by remember { mutableStateOf(ModelDownloader.isDownloaded(context, selectedId)) }
     var downloadBusy by remember { mutableStateOf(false) }
@@ -258,7 +258,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         while (true) {
             MasterServer.current?.let { server ->
                 code = server.pairingCode
-                serverAddress = MasterServer.localIp()?.let { "$it:${server.port}" } ?: "Адрес пока не определён"
+                serverAddress = MasterServer.localAddresses().joinToString("\n") { "$it:${server.port}" }.ifBlank { "Адрес пока не определён" }
                 serverStatus = when {
                     server.running -> "● Склад работает на порту ${server.port}"
                     server.isStarting -> "Склад запускается…"
@@ -453,11 +453,11 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         val server = MasterServer.current
         if (server == null || !server.running) say("Сначала запустите сервер") else {
             code = server.newPairingCode()
-            say("Адрес: ${MasterServer.localIp() ?: "?"}:${server.port} · код действует 5 минут · устройств: ${server.pairedCount()}")
+            say("Адреса: ${MasterServer.localAddresses().joinToString(", ").ifBlank { "?" }} · порт ${server.port} · код действует 5 минут · устройств: ${server.pairedCount()}")
         }
     }) { Text("Показать код привязки") }
     if (MasterServer.current?.running == true) {
-        Text("Адрес Склада: $serverAddress", color = Color.White, fontWeight = FontWeight.Medium)
+        Text("Адреса Склада (интерфейс сети и IP):\\n$serverAddress", color = Color.White, fontWeight = FontWeight.Medium)\n        Text("Для Bluetooth tethering подключи второй телефон через Bluetooth-модем Android и используй адрес интерфейса bnep/bt-pan, если он появился в списке. На Клиенте укажи этот IP и порт 8765.", color = muted, style = MaterialTheme.typography.bodySmall)
         code?.let { activeCode ->
             Text("Одноразовый код привязки · действует 5 минут", color = muted, style = MaterialTheme.typography.bodySmall)
             Text(activeCode, color = accent, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
