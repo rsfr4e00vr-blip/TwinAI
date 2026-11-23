@@ -31,7 +31,15 @@ class HubVoiceService : Service() {
         createChannel()
         startInForeground()
         TwinCore.get(this).gate.addPendingListener(approvalListener)
+        getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
+            .putBoolean("active", true)
+            .putString("status", "Голосовой модуль запускается. Загружаю локальные модели…")
+            .apply()
         controller = HubVoiceController(this, ::handleCommand) { state ->
+            getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
+                .putBoolean("active", true)
+                .putString("status", state)
+                .apply()
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
         }
         controller?.startContinuous()
@@ -47,7 +55,12 @@ class HubVoiceService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            ACTION_ENROLL_OWNER -> controller?.enrollOwner()
+            ACTION_ENROLL_OWNER -> {
+                getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
+                    .putString("status", "Подготавливаю запись трёх образцов голоса…")
+                    .apply()
+                controller?.enrollOwner()
+            }
             ACTION_APPROVE -> {
                 TwinCore.get(this).gate.answer(true)
                 approvalRequest = null
@@ -229,6 +242,10 @@ class HubVoiceService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
+            .putBoolean("active", false)
+            .putString("status", "Голосовой модуль остановлен")
+            .apply()
         controller?.destroy()
         controller = null
         TwinCore.get(this).gate.removePendingListener(approvalListener)
