@@ -1,3 +1,10 @@
+## 0.17.1 usability update
+- Added conservative fuzzy matching for voice and Autopilot app launch. It normalizes punctuation/case, supports Russian-to-Latin app-name transliteration, tolerates small edit distances, and refuses ambiguous matches.
+- Bumped app version to 0.17.1-usability / versionCode 22.
+- Mobile-data access is supported through the existing user-deployed HTTPS/WSS Cloudflare relay; the Worker is not provisioned automatically. Direct Bluetooth transport/discovery is not implemented.
+- Screen analysis currently reads visible text/content descriptions from Android Accessibility and sends that text to the language model. It is not screenshot-based visual understanding.
+- Local pure-Kotlin matcher checks passed. Full Android/NDK build and physical-device validation remain required.
+
 ## 0.13.0 stability work
 - Native llama.cpp JNI generation now invokes the Kotlin chat callback with completed UTF-8 chunks while generation is in progress; the final response is returned as before. JNI/NDK compilation and device timing still require CI and physical-device verification.
 - Removed source references to a missing ShizukuDeviceController. Voice and agent brightness/screen-timeout commands now use NativeDeviceController and Android's public Settings API after user-granted Modify system settings access.
