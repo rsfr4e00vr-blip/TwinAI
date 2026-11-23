@@ -7,6 +7,20 @@ internal object VoiceCommandParser {
         "запусти ", "включи приложение ", "включи "
     )
 
+    private val taskPrefixes = listOf(
+        "сделай ", "найди ", "открой ", "запусти ", "нажми ", "перейди ",
+        "прокрути ", "введи ", "прочитай ", "покажи ", "создай ", "удали ",
+        "отправь ", "установи ", "измени ", "включи ", "выключи ", "скачай ",
+        "загрузи ", "проверь ", "сохрани ", "выполни ", "поставь ", "найди на экране "
+    )
+
+    fun isAgentTask(phrase: String): Boolean {
+        val normalized = phrase.trim().lowercase().replace('ё', 'е')
+        return taskPrefixes.any { normalized.startsWith(it) } ||
+            normalized.contains("на телефоне ") ||
+            normalized.contains("в приложении ")
+    }
+
     fun appNameFromPhrase(phrase: String): String? {
         val trimmed = phrase.trim()
         val normalized = trimmed.lowercase()
