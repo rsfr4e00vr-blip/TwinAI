@@ -24,6 +24,28 @@ class LocalMemoryStore(context: Context) {
         file.writeText(bounded.toString())
     }
 
+    /** Imports one note from another owner-paired device without duplicating it on retries. */
+    @Synchronized fun importNote(note: JSONObject): Boolean {
+        val text = note.optString("text").trim().take(8_000)
+        if (text.isBlank()) return false
+        val tag = note.optString("tag", "sync").take(64)
+        val id = note.optString("id").trim().take(100).ifBlank { java.util.UUID.randomUUID().toString() }
+        val array = runCatching { JSONArray(file.readText()) }.getOrElse { JSONArray() }
+        for (i in 0 until array.length()) {
+            val current = array.optJSONObject(i) ?: continue
+            if (current.optString("id") == id ||
+                (current.optString("tag") == tag && current.optString("text") == text)) return false
+        }
+        array.put(JSONObject().put("id", id)
+            .put("createdAt", note.optLong("createdAt", System.currentTimeMillis()))
+            .put("tag", tag).put("text", text))
+        val bounded = JSONArray()
+        val start = (array.length() - 500).coerceAtLeast(0)
+        for (i in start until array.length()) bounded.put(array.getJSONObject(i))
+        atomicWrite(bounded)
+        return true
+    }
+
     @Synchronized fun list(limit: Int = 100): List<MemoryNote> {
         val array = runCatching { JSONArray(file.readText()) }.getOrElse { JSONArray() }
         val start = (array.length() - limit.coerceIn(1, 500)).coerceAtLeast(0)

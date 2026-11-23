@@ -67,6 +67,7 @@ ${tools.descriptions().joinToString("\n")}
     suspend fun run(prompt: String, onEvent: (String) -> Unit = {}): AgentTask {
         val clean = AgentSafety.validatePrompt(prompt)
         val id = UUID.randomUUID().toString()
+        if (clean.isBlank()) return AgentTask(id, clean, status = TaskStatus.FAILED, error = "Пустая задача.")
         if (!model.isReady()) return AgentTask(id, clean, status = TaskStatus.FAILED, error = OfflineModel.NOTICE)
         val steps = mutableListOf<AgentStep>()
         try {
@@ -75,6 +76,7 @@ ${tools.descriptions().joinToString("\n")}
                 ChatMessage("system", systemPrompt()),
                 ChatMessage("user", if (ctx.isBlank()) clean else "Из памяти:\n$ctx\n\nЗадача: $clean"),
             )
+            var formatRetries = 0
             for (i in 1..AgentSafety.MAX_STEPS_PER_TASK) {
                 val raw = model.complete(msgs)
                 when (val action = AgentJson.parse(raw)) {
@@ -91,11 +93,18 @@ ${tools.descriptions().joinToString("\n")}
                         }
                         return AgentTask(id, clean, status = TaskStatus.SUCCEEDED, steps = steps, finalSummary = action.text)
                     }
-                    is AgentAction.Invalid ->
+                    is AgentAction.Invalid -> {
+                        if (formatRetries < 2) {
+                            formatRetries++
+                            msgs += ChatMessage("assistant", raw)
+                            msgs += ChatMessage("user", "Формат ответа неверный: ${action.reason} Исправь ответ. Верни ровно один корректный JSON-объект вида {\"tool\":\"имя\",\"args\":{...}} или {\"final\":\"текст\"}. Не выполняй никаких действий в обычном тексте.")
+                            continue
+                        }
                         return AgentTask(
                             id, clean, status = TaskStatus.FAILED, steps = steps,
                             error = action.reason + " Задача остановлена без выполнения неподтверждённых действий."
                         )
+                    }
                     is AgentAction.Call -> {
                         val tool = tools.find(action.tool)
                         val stepId = "s$i"

@@ -9,7 +9,9 @@ Warehouse is the single source of truth for model inference, long-term memory, c
 - `POST /v1/tasks` — submit a task and receive its final status/summary/steps.
 - `GET /v1/history` — retrieve the Warehouse conversation archive.
 - `GET/POST /v1/skills` — list or teach a skill on Warehouse.
-- `GET/POST /v1/memory` — list or add Warehouse memory notes.
+- `GET/POST /v1/memory` — list or idempotently import Warehouse memory notes.
+- `GET /v1/knowledge` and `POST /v1/knowledge/add` — list and import knowledge documents.
+- `GET /v1/profile`, `POST /v1/profile`, and `POST /v1/profile/add_fact` — read or non-destructively merge identity and profile facts.
 - `GET /v1/projects` — list project files.
 - `GET /v1/device/diagnostics` — read approved Warehouse device diagnostics.
 - Android Warehouse advertises `_twinai._tcp.` through NSD/mDNS; Android Master can discover it on the same local Wi-Fi.
@@ -19,7 +21,8 @@ Warehouse is the single source of truth for model inference, long-term memory, c
 - `pc_master/twinai_pc.py` — Python 3.10+ CLI for Windows/Linux/macOS; uses only the standard library.
 
 ## Not yet implemented
-- QR pairing, automatic Bluetooth discovery/RFCOMM transport, per-device token revocation, API request IDs, task progress/cancellation endpoints, file upload/download, PC graphical interface, and certificate pinning. Public internet relay is implemented in 0.14.0; the direct local-LAN endpoint remains plain HTTP.\n- On compatible Android devices, Bluetooth tethering (PAN) may provide an IP network path: enable Bluetooth tethering on the Warehouse, pair/connect the Client in Android settings, then enter the Warehouse's Bluetooth-PAN IP and port 8765 manually. This is network tethering, not native TwinAI Bluetooth pairing/discovery, and requires physical-device verification.
+- QR pairing, automatic Bluetooth discovery/RFCOMM transport, per-device token revocation, API request IDs, task progress/cancellation endpoints, file upload/download, PC graphical interface, and certificate pinning. Public internet relay is implemented in 0.14.0; the direct local-LAN endpoint remains plain HTTP.
+- On compatible Android devices, Bluetooth tethering (PAN) may provide an IP network path: enable Bluetooth tethering on the Warehouse, pair/connect the Client in Android settings, then enter the Warehouse's Bluetooth-PAN IP and port 8765 manually. This is network tethering, not native TwinAI Bluetooth pairing/discovery, and requires physical-device verification.
 - Android bearer token currently uses app preferences; PC token is saved in the user's config directory. These are not yet backed by Android Keystore / OS credential vault.
 
 ## Security
@@ -28,6 +31,11 @@ The direct LAN API uses plain HTTP and should be limited to a trusted local netw
 ## Data placement
 Permanent conversations, memory, skills, projects, knowledge and model weights belong on Warehouse. Controllers retain only connection settings/credentials and short-lived UI state. Device diagnostics are read from the device being queried and are not a general-purpose copy of the Warehouse database.
 
+
+## Learned-data sync (current Client)
+- Paired Client sync sends notes, documents, skills and profile facts over the selected authenticated transport.
+- Knowledge files use a persisted per-install namespace. A later upload from the same Client updates the same Warehouse copy; it does not replace an unrelated Warehouse document with the same original filename.
+- Imports merge and do not clear existing Warehouse data.
 
 ## API version 2 — editable Warehouse data
 

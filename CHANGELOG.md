@@ -1,8 +1,20 @@
+## 0.17.2 — owner-controlled agent and learned-data sync
+- Chat starts in Agent mode by default and remembers the owner's choice.
+- Added repeatable Client → Warehouse sync for notes, knowledge documents, skills and profile facts.
+- Knowledge sync uses a stable per-install namespace; edits update the same imported document copy.
+- Profile imports merge without duplicate entries or needless timestamp updates.
+- The agent now allows up to 40 steps per task and retries malformed tool JSON up to twice.
+- File writes/exports always require owner approval, including with Autopilot enabled.
+- Added an English continuation summary and clarified Android/Bluetooth platform boundaries.
+- Android versionCode 23 / versionName 0.17.2-agent-sync. Full Android CI and device verification still pending.
+
 ## 0.17.1 — safer app-name matching and capability clarity
 - Voice and Autopilot app launch now tolerate small transcription/typing mistakes in installed app names.
 - Russian app-name transliteration is supported for Latin-labelled apps.
 - Ambiguous fuzzy matches are rejected rather than opening the wrong application.
-- Documented existing mobile-data relay support and the Bluetooth tethering (PAN) network option; direct RFCOMM discovery remains unimplemented.\n- Warehouse now lists active private IPv4 interface names and addresses to help select Wi-Fi, hotspot or Bluetooth-PAN routes.\n- Screen context includes clickable Accessibility roles and available view IDs.
+- Documented existing mobile-data relay support and the Bluetooth tethering (PAN) network option; direct RFCOMM discovery remains unimplemented.
+- Warehouse now lists active private IPv4 interface names and addresses to help select Wi-Fi, hotspot or Bluetooth-PAN routes.
+- Screen context includes clickable Accessibility roles and available view IDs.
 - Clarified that screen understanding currently uses Android Accessibility text, not general screenshot-based vision.
 - Android versionCode 22 / versionName 0.17.1-usability.
 

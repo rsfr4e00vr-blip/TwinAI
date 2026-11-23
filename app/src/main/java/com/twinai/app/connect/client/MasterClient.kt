@@ -9,6 +9,13 @@ import java.net.URL
 /** Client-side API. Holds only the endpoint and token (no model, no memory). */
 class MasterClient(context: Context) {
     private val prefs = context.getSharedPreferences("twinai_client", Context.MODE_PRIVATE)
+    /** Stable per-install namespace for documents synced from this Client to the Warehouse. */
+    private val syncDeviceId: String by lazy {
+        val existing = prefs.getString("sync_device_id", null)?.takeIf { it.isNotBlank() }
+        existing ?: java.util.UUID.randomUUID().toString().replace("-", "").take(16).also {
+            prefs.edit().putString("sync_device_id", it).apply()
+        }
+    }
     var host: String
         get() = prefs.getString("host", "") ?: ""
         set(v) {
@@ -52,10 +59,16 @@ class MasterClient(context: Context) {
         return c
     }
 
-    private fun call(path: String, method: String, body: JSONObject? = null, timeoutMs: Int = 15_000): JSONObject {
-        // Retry idempotent GET requests once after a short network interruption. Never retry POST:
-        // repeating a chat/task request could execute the same operation twice.
-        val attempts = if (method == "GET") 2 else 1
+    private fun call(
+        path: String,
+        method: String,
+        body: JSONObject? = null,
+        timeoutMs: Int = 15_000,
+        retryIdempotent: Boolean = false,
+    ): JSONObject {
+        // Retry GET plus explicitly idempotent sync writes. Chat/task POSTs are never retried:
+        // repeating those requests could execute the same operation twice.
+        val attempts = if (method == "GET" || retryIdempotent) 2 else 1
         var last: Exception? = null
         repeat(attempts) { attempt ->
             try {
@@ -102,6 +115,74 @@ class MasterClient(context: Context) {
     }
 
     fun diagnostics(): JSONObject = call("/v1/device/diagnostics", "GET")
+    data class LearnedSyncResult(
+        val notes: Int, val knowledgeFiles: Int, val skills: Int, val profileFacts: Int, val warnings: List<String>
+    ) {
+        fun summary(): String = buildString {
+            append("Синхронизация завершена: заметок $notes, документов $knowledgeFiles, навыков $skills, фактов профиля $profileFacts.")
+            if (warnings.isNotEmpty()) append("\nПропущено/ошибки: ${warnings.take(8).joinToString("; ")}")
+        }
+    }
+
+    /**
+     * Pushes locally learned material to the paired Warehouse. Uses the configured endpoint, so it
+     * works over Wi-Fi, hotspot, Bluetooth PAN, VPN, mobile data or the HTTPS relay. Re-running is safe.
+     * It only adds/updates learned data; it never clears Warehouse content.
+     */
+    fun syncLearnedDataToWarehouse(core: com.twinai.app.core.TwinCore): LearnedSyncResult {
+        check(paired) { "Сначала привяжи телефон к Склада и проверь соединение." }
+        val warnings = mutableListOf<String>()
+        var notes = 0
+        var docs = 0
+        var skillsCount = 0
+        var facts = 0
+        core.memory.list(500).forEach { note ->
+            runCatching {
+                call("/v1/memory", "POST", JSONObject().put("id", note.id).put("createdAt", note.createdAt)
+                    .put("tag", note.tag).put("text", note.text), retryIdempotent = true)
+            }.onSuccess { if (it.optBoolean("imported", true)) notes++ }
+                .onFailure { warnings += "память ${note.id.take(8)}: ${it.message}" }
+        }
+        core.knowledge.files().forEach { sourceName ->
+            val text = core.knowledge.read(sourceName)
+            if (text == null) {
+                warnings += "документ $sourceName: файл не прочитан (пустой/слишком большой/недоступный)"
+            } else {
+                // The same local document always maps to the same Warehouse filename. A later
+                // edit updates that imported copy; a similarly named Warehouse document is kept.
+                val safeSourceName = sourceName.replace(Regex("[^\\p{L}\\p{Nd}._ -]"), "_")
+                val sourceHash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(sourceName.toByteArray(Charsets.UTF_8)).take(4).joinToString("") { "%02x".format(it) }
+                val dot = safeSourceName.lastIndexOf('.')
+                val stem = if (dot > 0) safeSourceName.substring(0, dot) else safeSourceName
+                val extension = if (dot > 0) safeSourceName.substring(dot).take(10) else ""
+                val label = "${stem.take(43)}$extension"
+                val targetName = "c-${syncDeviceId.take(12)}-$sourceHash-$label".take(80)
+                runCatching {
+                    call("/v1/knowledge/add", "POST", JSONObject().put("name", targetName).put("text", text),
+                        timeoutMs = 45_000, retryIdempotent = true)
+                }.onSuccess { docs++ }
+                    .onFailure { warnings += "документ $sourceName: ${it.message}" }
+            }
+        }
+        core.skills.list().forEach { skill ->
+            runCatching { call("/v1/skills", "POST", skill, timeoutMs = 30_000, retryIdempotent = true) }
+                .onSuccess { if (it.optBoolean("imported", true)) skillsCount++ }
+                .onFailure { warnings += "навык ${skill.optString("name")}: ${it.message}" }
+        }
+        val (name, howToAddress) = core.profile.identity()
+        runCatching {
+            call("/v1/profile", "POST", JSONObject().put("name", name).put("howToAddress", howToAddress), retryIdempotent = true)
+        }.onFailure { warnings += "имя/обращение: ${it.message}" }
+        core.profile.facts().forEach { (category, text) ->
+            runCatching {
+                call("/v1/profile/add_fact", "POST", JSONObject().put("category", category).put("text", text), retryIdempotent = true)
+            }.onSuccess { if (it.optBoolean("imported", false)) facts++ }
+                .onFailure { warnings += "факт профиля: ${it.message}" }
+        }
+        return LearnedSyncResult(notes, docs, skillsCount, facts, warnings)
+    }
+
     fun teachSkill(name: String, instructions: String, tags: String = ""): String =
         call("/v1/skills", "POST", JSONObject().put("name", name).put("instructions", instructions).put("tags", tags)).optString("id")
     fun history(limit: Int = 100): List<JSONObject> {

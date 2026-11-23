@@ -16,12 +16,50 @@ class SkillLibrary(context: Context) {
     @Synchronized fun teach(name: String, instructions: String, tags: String = ""): String {
         require(name.isNotBlank() && instructions.isNotBlank()) { "Название и содержание навыка обязательны" }
         val a = read()
-        val id = UUID.randomUUID().toString()
-        a.put(JSONObject().put("id", id).put("name", name.trim().take(120))
-            .put("instructions", instructions.trim().take(30000)).put("tags", tags.take(500))
-            .put("updatedAt", System.currentTimeMillis()))
+        val cleanName = name.trim().take(120)
+        val cleanInstructions = instructions.trim().take(30000)
+        val existingIndex = (0 until a.length()).firstOrNull { index ->
+            a.optJSONObject(index)?.optString("name")?.equals(cleanName, ignoreCase = true) == true
+        }
+        val existing = existingIndex?.let { a.optJSONObject(it) }
+        val id = existing?.optString("id")?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val updated = JSONObject().put("id", id).put("name", cleanName)
+            .put("instructions", cleanInstructions).put("tags", tags.take(500))
+            .put("updatedAt", System.currentTimeMillis())
+        if (existingIndex == null) a.put(updated) else a.put(existingIndex, updated)
         write(a)
         return id
+    }
+
+    /** Idempotent import used by the paired-device sync; never deletes unrelated skills. */
+    @Synchronized fun importSkill(skill: JSONObject): Boolean {
+        val name = skill.optString("name").trim().take(120)
+        val instructions = skill.optString("instructions").trim().take(30000)
+        if (name.isBlank() || instructions.isBlank()) return false
+        val id = skill.optString("id").trim().take(100).ifBlank { UUID.randomUUID().toString() }
+        val a = read()
+        val byId = (0 until a.length()).firstOrNull { index ->
+            a.optJSONObject(index)?.optString("id") == id
+        }
+        val byName = (0 until a.length()).firstOrNull { index ->
+            a.optJSONObject(index)?.optString("name")?.equals(name, ignoreCase = true) == true
+        }
+        if (byName != null) {
+            val existing = a.optJSONObject(byName) ?: JSONObject()
+            if (existing.optString("instructions") == instructions) return false
+        }
+        val targetName = when {
+            byId != null -> a.optJSONObject(byId)?.optString("name")?.ifBlank { name } ?: name
+            byName != null -> "${name.take(100)} (импорт ${id.take(6)})"
+            else -> name
+        }
+        val targetIndex = byId
+        val updated = JSONObject().put("id", id).put("name", targetName)
+            .put("instructions", instructions).put("tags", skill.optString("tags").take(500))
+            .put("updatedAt", skill.optLong("updatedAt", System.currentTimeMillis()))
+        if (targetIndex == null) a.put(updated) else a.put(targetIndex, updated)
+        write(a)
+        return true
     }
 
     @Synchronized fun list(): List<JSONObject> {

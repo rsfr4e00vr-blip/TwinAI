@@ -19,6 +19,35 @@ class UserProfile(context: Context) {
         file.writeText(obj.toString())
     }
 
+    /** Merges profile data from a paired device; blank source values never erase Warehouse values. */
+    @Synchronized fun mergeFrom(name: String, howToAddress: String, incomingFacts: List<Pair<String, String>>): Int {
+        val obj = read()
+        if (obj.optString("name").isBlank() && name.isNotBlank()) obj.put("name", name.trim().take(120))
+        if (obj.optString("howToAddress").isBlank() && howToAddress.isNotBlank()) {
+            obj.put("howToAddress", howToAddress.trim().take(120))
+        }
+        val facts = obj.optJSONArray("facts") ?: JSONArray()
+        var added = 0
+        incomingFacts.forEach { (categoryRaw, textRaw) ->
+            val category = categoryRaw.trim().take(64).ifBlank { "общее" }
+            val text = textRaw.trim().take(2_000)
+            if (text.isBlank()) return@forEach
+            val exists = (0 until facts.length()).any { index ->
+                val item = facts.optJSONObject(index) ?: return@any false
+                item.optString("category") == category && item.optString("text").equals(text, ignoreCase = true)
+            }
+            if (!exists) {
+                facts.put(JSONObject().put("category", category).put("text", text)
+                    .put("updatedAt", System.currentTimeMillis()))
+                added++
+            }
+        }
+        while (facts.length() > 150) facts.remove(0)
+        obj.put("facts", facts)
+        file.writeText(obj.toString())
+        return added
+    }
+
     @Synchronized fun addFact(fact: String, category: String = "общее"): String {
         val clean = fact.trim().take(2_000)
         if (clean.isBlank()) return "Пустой факт"

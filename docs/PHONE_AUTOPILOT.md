@@ -9,7 +9,7 @@ TwinAI can run bounded multi-step tasks through Android Accessibility after the 
 3. Navigate using accessible text labels (`click_text`), ordinary fields (`set_text`), and scrolling.
 4. Wait for a screen transition with `wait_for_text` (500–15000 ms).
 5. Read the screen again and verify the expected result before continuing.
-6. Stop on a missing element, denied action, tool error, or the 24-step task limit. Never claim an unverified action succeeded.
+6. Stop on a missing element, denied action, tool error, or the 40-step task limit. Never claim an unverified action succeeded.
 
 ## Autopilot boundary
 
@@ -20,6 +20,7 @@ The accessibility bridge refuses to enter Android password fields. The agent mus
 ## Android setup
 
 - Install TwinAI.
+- The Chat tab starts in Agent mode by default; its switch is remembered. Turn it off only when you want a text-only conversation rather than tool execution.
 - Open Android Settings → Accessibility → TwinAI and enable the service.
 - Keep Autopilot enabled in TwinAI if you want routine actions to proceed without repeated prompts.
 - Android may hide protected content or controls from Accessibility. In that case TwinAI must stop rather than pretend it can see them.
