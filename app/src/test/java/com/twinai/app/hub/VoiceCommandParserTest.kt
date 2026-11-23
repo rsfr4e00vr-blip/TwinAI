@@ -95,4 +95,11 @@ class VoiceCommandParserTest {
         assertEquals(null, VoiceCommandParser.appNameFromPhrase("Включи Bluetooth"))
         assertTrue(VoiceCommandParser.isAgentTask("Включи фонарик"))
     }
+
+    @Test
+    fun systemSettingsSubpagesAreNotTreatedAsAppNames() {
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Открой настройки мобильной сети"))
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Открой настройки уведомлений"))
+        assertTrue(VoiceCommandParser.isAgentTask("Открой настройки мобильной сети"))
+    }
 }
