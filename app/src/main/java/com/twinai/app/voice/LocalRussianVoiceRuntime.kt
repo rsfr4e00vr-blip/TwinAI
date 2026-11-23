@@ -368,12 +368,25 @@ class LocalRussianVoiceRuntime(
             continueListeningForCommand(audioRecord, "Скажи команду чуть длиннее, чтобы я могла проверить голос.")
             return
         }
-        val enrolled = identity.load()
-        if (enrolled == null || cosine(enrolled, embedding) < OWNER_THRESHOLD) {
-            conversationUntilMs = 0L
-            armWakeWord()
-            onState("Голос не совпал с зарегистрированным владельцем. Команда не выполнена.")
-            return
+        if (identity.hasOwner()) {
+            val enrolled = identity.load()
+            if (enrolled == null) {
+                conversationUntilMs = 0L
+                armWakeWord()
+                onState("Профиль голоса повреждён или недоступен. Повтори регистрацию владельца; команда не выполнена.")
+                return
+            }
+            val embedding = runCatching { createEmbedding(samples) }.getOrNull()
+            if (embedding == null) {
+                continueListeningForCommand(audioRecord, "Не удалось проверить голос. Повтори команду чуть дольше.")
+                return
+            }
+            if (cosine(enrolled, embedding) < OWNER_THRESHOLD) {
+                conversationUntilMs = 0L
+                armWakeWord()
+                onState("Голос не совпал с зарегистрированным владельцем. Команда не выполнена.")
+                return
+            }
         }
         val conversationalText = normalize(commandText)
         val endConversation = conversationalText in setOf(
