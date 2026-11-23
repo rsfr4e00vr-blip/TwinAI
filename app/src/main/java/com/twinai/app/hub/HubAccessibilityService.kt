@@ -6,6 +6,7 @@ import android.graphics.Path
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityEvent
 
@@ -66,6 +67,10 @@ class HubAccessibilityService : AccessibilityService() {
             "set_text" -> setFocusedText(args["text"] ?: return "Не указан текст для ввода")
             "read_screen" -> readScreen()
             "find_text" -> findText(args["text"] ?: return "Не указан текст для поиска")
+            "wait_for_text" -> waitForText(
+                args["text"] ?: return "Не указан текст для ожидания",
+                args["timeout_ms"]?.toLongOrNull() ?: 8000L
+            )
             "quick_settings" -> quickSettings()
             "power_dialog" -> powerDialog()
             "split_screen" -> splitScreen()
@@ -143,6 +148,33 @@ class HubAccessibilityService : AccessibilityService() {
             nodes.forEach { if (it !== root) it.recycle() }
             if (found) "Нашла на экране: $label" else "Не нашла на экране: $label"
         } finally { root.recycle() }
+    }
+
+    /**
+     * Wait for a visible UI element instead of racing the app's transition animation.
+     * This lets the agent reliably continue after opening pages, dialogs and menus.
+     */
+    private fun waitForText(label: String, timeoutMs: Long): String {
+        val query = label.trim()
+        if (query.isBlank()) return "Не указан текст для ожидания"
+        val timeout = timeoutMs.coerceIn(500L, 15_000L)
+        val deadline = SystemClock.elapsedRealtime() + timeout
+        do {
+            val root = rootInActiveWindow
+            if (root != null) {
+                val found = try {
+                    val nodes = root.findAccessibilityNodeInfosByText(query)
+                    val visible = nodes.any { it.isVisibleToUser }
+                    nodes.forEach { if (it !== root) it.recycle() }
+                    visible
+                } finally {
+                    root.recycle()
+                }
+                if (found) return "На экране появился элемент: $query"
+            }
+            SystemClock.sleep(250L)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        return "Не дождалась элемента «$query» за ${timeout / 1000.0} с. Проверь экран и выбери другой путь."
     }
 
     private fun readScreen(): String {

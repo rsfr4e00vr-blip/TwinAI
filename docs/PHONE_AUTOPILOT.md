@@ -1,0 +1,29 @@
+# TwinAI phone autopilot
+
+TwinAI can run bounded multi-step tasks through Android Accessibility after the owner enables its Accessibility service.
+
+## Execution loop
+
+1. Read the active screen with `device_control { "action": "read_screen" }`.
+2. Open an installed app with `open_app`.
+3. Navigate using accessible text labels (`click_text`), ordinary fields (`set_text`), and scrolling.
+4. Wait for a screen transition with `wait_for_text` (500–15000 ms).
+5. Read the screen again and verify the expected result before continuing.
+6. Stop on a missing element, denied action, tool error, or the 24-step task limit. Never claim an unverified action succeeded.
+
+## Autopilot boundary
+
+Autopilot may run routine navigation, reading, waiting, ordinary text entry, and non-consequential option selection without interrupting the owner for every step. Actions whose visible labels indicate sending, payment, purchase, deletion, reset, publishing, permissions, login, password, or consequential system changes still require owner approval. Coordinate taps, swipes, and unclassified device actions remain approval-gated.
+
+The accessibility bridge refuses to enter Android password fields. The agent must not try to bypass that restriction.
+
+## Android setup
+
+- Install TwinAI.
+- Open Android Settings → Accessibility → TwinAI and enable the service.
+- Keep Autopilot enabled in TwinAI if you want routine actions to proceed without repeated prompts.
+- Android may hide protected content or controls from Accessibility. In that case TwinAI must stop rather than pretend it can see them.
+
+## Current limitations
+
+This is accessibility-driven automation, not unrestricted remote control. It works best in apps and websites whose controls expose readable labels to Android Accessibility. It does not yet provide general visual understanding of arbitrary canvas-only interfaces, solve captchas, bypass app security, or guarantee that every third-party app exposes its controls. Physical microphone/speaker behavior and cross-phone networking require separate device testing.

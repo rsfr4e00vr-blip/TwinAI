@@ -1,5 +1,7 @@
 package com.twinai.app.core.agent
 
+import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -38,12 +40,31 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
      */
     private fun autopilotCanRunWithoutPrompt(tool: String, args: String): Boolean {
         if (tool == "write_file" || tool == "zip_project" || tool == "open_app") return true
+
+        val json = runCatching { JSONObject(args) }.getOrNull() ?: return false
+        val action = json.optString("action")
+        if (tool == "system_action" && action == "open_url") {
+            val uri = runCatching { java.net.URI(json.optString("url")) }.getOrNull() ?: return false
+            return uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
+        }
         if (tool != "device_control") return false
-        val action = args.substringAfter("\"action\"", "").substringAfter(':', "").trim()
-            .removePrefix("\"").substringBefore('"').takeIf { it.isNotBlank() } ?: return false
-        return action in setOf(
-            "read_screen", "find_text", "system_info", "system_brightness_read",
-            "back", "home", "recents", "notifications", "scroll_up", "scroll_down"
+        return when (action) {
+            "read_screen", "find_text", "wait_for_text", "system_info", "system_brightness_read",
+            "back", "home", "recents", "notifications", "scroll_up", "scroll_down" -> true
+            // Typing into a normal field is reversible; the accessibility bridge blocks password fields.
+            "set_text" -> json.optString("text").length <= 4000
+            // Allow ordinary navigation/choice buttons, but keep consequential actions owner-approved.
+            "click_text" -> {
+                val label = json.optString("text").trim()
+                label.isNotBlank() && !AUTOPILOT_SENSITIVE_LABEL.containsMatchIn(label.lowercase(Locale.ROOT))
+            }
+            else -> false
+        }
+    }
+
+    private companion object {
+        val AUTOPILOT_SENSITIVE_LABEL = Regex(
+            "(отправ|send|оплат|pay|купить|buy|заказ|order|delete|удал|очист|clear|сброс|reset|publish|публи|пост|подпис|subscribe|разреш|allow|grant|transfer|перевод|confirm|подтверд|сохранить|save|войти|login|sign.?in|парол|password|банк|карт|включ|выключ|enable|disable|activate|deactivate|установить|install|uninstall|подключ|disconnect|connect)"
         )
     }
 
