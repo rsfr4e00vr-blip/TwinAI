@@ -14,6 +14,16 @@ internal object VoiceCommandParser {
         "загрузи ", "проверь ", "сохрани ", "выполни ", "поставь ", "найди на экране "
     )
 
+    fun shouldStartConversation(phrase: String): Boolean {
+        val normalized = phrase.trim().lowercase().replace('ё', 'е')
+        if (normalized.isBlank() || isAgentTask(normalized)) return false
+        return normalized in setOf(
+            "привет", "здравствуй", "здравствуйте", "доброе утро", "добрый день",
+            "добрый вечер", "как дела", "ты тут", "ты здесь", "поговорим",
+            "давай поговорим", "начнем разговор", "начнём разговор"
+        ) || normalized.endsWith("?")
+    }
+
     fun isAgentTask(phrase: String): Boolean {
         val normalized = phrase.trim().lowercase().replace('ё', 'е')
         return taskPrefixes.any { normalized.startsWith(it) } ||
