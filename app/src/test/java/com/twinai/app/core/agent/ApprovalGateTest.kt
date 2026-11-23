@@ -75,6 +75,30 @@ class ApprovalGateTest {
         }
     }
     @Test
+    fun autopilotAllowsRoutineUiChoicesButPromptsForConsequentialButtons() {
+        val gate = ApprovalGate(initialAutopilot = true)
+        val requests = ArrayBlockingQueue<ApprovalGate.Request>(1)
+        gate.onPending = { request -> if (request != null) requests.offer(request) }
+
+        assertTrue(gate.request("device_control", """{"action":"wait_for_text","text":"Маркет"}"""))
+        assertTrue(gate.request("device_control", """{"action":"set_text","text":"учебное задание"}"""))
+        assertTrue(gate.request("device_control", """{"action":"click_text","text":"Огурец"}"""))
+        assertNull("routine navigation should not interrupt the task", requests.poll(100, TimeUnit.MILLISECONDS))
+
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val pending = executor.submit<Boolean> {
+                gate.request("device_control", """{"action":"click_text","text":"Отправить"}""")
+            }
+            assertEquals("device_control", requests.poll(2, TimeUnit.SECONDS)?.tool)
+            gate.answer(true)
+            assertTrue(pending.get(2, TimeUnit.SECONDS))
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
     fun concurrentRequestsCannotShareOrStealApproval() {
         val gate = ApprovalGate(initialAutopilot = true)
         val events = ArrayBlockingQueue<Any>(8)
