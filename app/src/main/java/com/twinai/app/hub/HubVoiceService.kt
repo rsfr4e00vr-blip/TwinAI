@@ -102,17 +102,16 @@ class HubVoiceService : Service() {
         val direct = directDeviceCommand(phrase)
         if (direct != null) return direct
         val core = TwinCore.get(this)
-        // On a Client phone, recognized speech is sent as text to the paired Warehouse.
-        // Raw microphone audio and owner voice samples remain local on this device.
+        // A Client can still talk to its own local model before pairing a Warehouse.
+        // If paired, normal speech uses chat and explicit phone actions use the remote agent.
         if (core.role.equals("client", ignoreCase = true)) {
             val warehouse = MasterClient(this)
-            return runCatching {
-                if (!warehouse.paired) {
-                    "Мастер не привязан к Складу. Открой Twin Connect и заверши привязку."
-                } else {
-                    warehouse.task(phrase)
-                }
-            }.getOrElse { "Не удалось передать запрос на Склад: ${it.message ?: "нет соединения"}" }
+            if (warehouse.paired) {
+                return runCatching {
+                    if (VoiceCommandParser.isAgentTask(phrase)) warehouse.task(phrase)
+                    else warehouse.chat(phrase)
+                }.getOrElse { "Не удалось связаться со Складом: ${it.message ?: "нет соединения"}. Проверь сеть или продолжи с локальной моделью." }
+            }
         }
         return runCatching {
             if (!VoiceCommandParser.isAgentTask(phrase)) {
