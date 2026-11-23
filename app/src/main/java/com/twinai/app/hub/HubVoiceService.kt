@@ -127,9 +127,9 @@ class HubVoiceService : Service() {
                 // Normal speech goes to TwinAI's local chat model; the Warehouse is optional.
                 core.chat(phrase, onToken = {})
             } else {
-                val task = core.runTask(phrase) { event ->
+                val task = core.runTask(phrase, onEvent = { event ->
                     getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(event))
-                }
+                })
                 if (task.status == TaskStatus.SUCCEEDED) {
                     task.finalSummary?.takeIf { it.isNotBlank() } ?: "Задача выполнена, но агент не вернул итоговый ответ."
                 } else {

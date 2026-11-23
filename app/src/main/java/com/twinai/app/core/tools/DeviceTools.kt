@@ -144,7 +144,8 @@ class SystemActionTool(private val context: Context) : AgentTool {
             "display_settings" -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
             "sound_settings" -> Intent(Settings.ACTION_SOUND_SETTINGS)
             "accessibility_settings" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            "notification_settings" -> Intent(Settings.ACTION_NOTIFICATION_SETTINGS)
+            "notification_settings" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             "settings" -> Intent(Settings.ACTION_SETTINGS)
             "dial" -> {
                 val phone = a.optString("phone").trim()

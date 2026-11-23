@@ -198,7 +198,7 @@ class LocalRussianVoiceRuntime(
                     enrollmentRequested = false
                     releaseCommandStream()
                     if (extractor == null) {
-                        runBlocking { installer.ensureSpeakerModel(onProgress) }
+                        runBlocking { installer.ensureSpeakerModel(onProgress = onState) }
                         val speaker = installer.speakerFile
                         require(speaker.isFile) { "Дополнительная модель проверки голоса не установлена" }
                         extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
