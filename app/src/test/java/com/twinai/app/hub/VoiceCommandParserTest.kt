@@ -12,6 +12,13 @@ class VoiceCommandParserTest {
     }
 
     @Test
+    fun greetingAndQuestionsOpenConversationWindow() {
+        assertEquals(true, VoiceCommandParser.shouldStartConversation("Привет"))
+        assertEquals(true, VoiceCommandParser.shouldStartConversation("Как дела?"))
+        assertEquals(false, VoiceCommandParser.shouldStartConversation("Открой YouTube"))
+    }
+
+    @Test
     fun imperativePhoneCommandsUseAgentMode() {
         assertEquals(true, VoiceCommandParser.isAgentTask("Открой настройки Wi-Fi"))
         assertEquals(true, VoiceCommandParser.isAgentTask("Найди приложение Telegram"))
