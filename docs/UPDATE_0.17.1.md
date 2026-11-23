@@ -1,0 +1,28 @@
+# TwinAI usability update — 0.17.1 work
+
+## Implemented in this branch
+
+- Voice app launching now resolves installed application names conservatively. It supports exact names, substring matches, Russian-to-Latin transliteration, and a small edit-distance tolerance for speech recognition mistakes.
+- Agent `open_app` uses the same resolver, so a task can tolerate a minor typo in an app name.
+- Ambiguous matches are rejected. TwinAI does not pick an arbitrary app when two installed apps are equally plausible.
+- Added JVM regression tests for exact matches, Russian names, small transcription mistakes, unrelated names, short queries, and ambiguous candidates.
+
+## Connectivity status
+
+- **Mobile data / Internet:** already supported by the existing Cloudflare HTTPS/WSS relay. The owner must deploy the Worker in their own Cloudflare account, start the Warehouse relay, and pair the Client using the generated HTTPS endpoint and six-digit code. The Warehouse phone must stay online with its foreground service alive.
+- **Bluetooth direct connection:** not implemented yet. Bluetooth settings support in Android is not the same as a Bluetooth data transport; this branch does not claim Bluetooth pairing can carry TwinAI chat/tasks.
+- Do not expose the Warehouse's plain-HTTP LAN port directly to the public Internet. Use the HTTPS/WSS relay or a private VPN.
+
+## Screen understanding status
+
+- TwinAI can read visible text and content descriptions exposed by Android Accessibility, then pass that text to its configured language model for reasoning.
+- This is useful screen-context analysis, but it is not screenshot-based visual understanding. Protected screens, image-only interfaces, and canvas-rendered controls may not expose readable information.
+- Accessibility must be explicitly enabled by the owner. Android security restrictions remain in force.
+
+## Validation
+
+- Pure Kotlin matcher checks passed locally, including ambiguity rejection.
+- Python PC Master syntax check passed.
+- Cloud relay JavaScript syntax check passed.
+- Android manifest and Accessibility XML parse checks passed.
+- A full Android/NDK Gradle build could not be run in this environment: this source archive has no Gradle wrapper and Gradle is not installed. GitHub Actions is the required build/test gate; physical testing on both Android phones is still required.
