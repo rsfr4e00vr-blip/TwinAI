@@ -36,7 +36,7 @@ class ListAppsTool(private val context: Context) : AgentTool {
 class OpenAppTool(private val context: Context) : AgentTool {
     override val name = "open_app"
     override val description = """open_app {"name":"Telegram"} — открыть установленное приложение по названию, допуская небольшую ошибку распознавания; неоднозначные совпадения отклоняются"""
-    override val requiresApproval = true
+    override val requiresApproval = false
     override suspend fun execute(input: String): ToolResult {
         val label = jsonArgs(input).optString("name").trim()
         if (label.isBlank()) return ToolResult(false, "Не указано название приложения")
