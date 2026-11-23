@@ -5,6 +5,20 @@ import org.junit.Test
 
 class VoiceCommandParserTest {
     @Test
+    fun ordinaryQuestionsUseLocalChatInsteadOfAgentMode() {
+        assertEquals(false, VoiceCommandParser.isAgentTask("Привет, как дела?"))
+        assertEquals(false, VoiceCommandParser.isAgentTask("Расскажи, что ты умеешь"))
+        assertEquals(false, VoiceCommandParser.isAgentTask("Почему телефон быстро разряжается?"))
+    }
+
+    @Test
+    fun imperativePhoneCommandsUseAgentMode() {
+        assertEquals(true, VoiceCommandParser.isAgentTask("Открой настройки Wi-Fi"))
+        assertEquals(true, VoiceCommandParser.isAgentTask("Найди приложение Telegram"))
+        assertEquals(true, VoiceCommandParser.isAgentTask("Проверь, что на экране"))
+    }
+
+    @Test
     fun parsesCapitalizedYouTubeCommand() {
         assertEquals("YouTube", VoiceCommandParser.appNameFromPhrase("Открой YouTube"))
     }
