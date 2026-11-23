@@ -199,7 +199,7 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
             method == "POST" && path == MasterServiceContract.CHAT_ROUTE -> stream(out, body.optString("message"))
             method == "POST" && path == MasterServiceContract.MODEL_COMPLETE_ROUTE -> {
                 val source = body.optJSONArray("messages") ?: return respond(out, 400, JSONObject().put("error", "messages array required"))
-                if (source.length() !in 1..64) return respond(out, 400, JSONObject().put("error", "invalid message count"))
+                if (source.length() !in 1..128) return respond(out, 400, JSONObject().put("error", "invalid message count"))
                 val messages = ArrayList<com.twinai.app.core.ai.ChatMessage>(source.length())
                 var totalChars = 0
                 for (i in 0 until source.length()) {
@@ -207,7 +207,7 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
                     val role = item.optString("role"); val content = item.optString("content")
                     if (role !in setOf("system", "user", "assistant")) return respond(out, 400, JSONObject().put("error", "invalid role"))
                     totalChars += content.length
-                    if (totalChars > 60_000) return respond(out, 413, JSONObject().put("error", "context too large"))
+                    if (totalChars > 100_000) return respond(out, 413, JSONObject().put("error", "context too large"))
                     messages += com.twinai.app.core.ai.ChatMessage(role, content)
                 }
                 val model = core.model()

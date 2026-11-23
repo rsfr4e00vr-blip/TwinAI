@@ -256,12 +256,12 @@ class MasterClient(context: Context) {
     /** Remote inference only; the paired Client executes Android tools locally. */
     fun complete(messages: List<ChatMessage>): String {
         check(paired) { "Мастер не привязан к Склада." }
-        require(messages.size in 1..64) { "Недопустимое количество сообщений." }
+        require(messages.size in 1..128) { "Недопустимое количество сообщений." }
         val payload = JSONArray(); var totalChars = 0
         messages.forEach { message ->
             require(message.role in setOf("system", "user", "assistant")) { "Недопустимая роль сообщения." }
             totalChars += message.content.length
-            require(totalChars <= 60_000) { "Контекст запроса слишком большой." }
+            require(totalChars <= 100_000) { "Контекст запроса слишком большой." }
             payload.put(JSONObject().put("role", message.role).put("content", message.content))
         }
         val response = call("/v1/model/complete", "POST", JSONObject().put("messages", payload), timeoutMs = 180_000)
