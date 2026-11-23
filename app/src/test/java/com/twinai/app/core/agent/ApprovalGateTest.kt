@@ -80,6 +80,7 @@ class ApprovalGateTest {
         val requests = ArrayBlockingQueue<ApprovalGate.Request>(1)
         gate.onPending = { request -> if (request != null) requests.offer(request) }
 
+        assertTrue(gate.request("system_action", """{"action":"open_url","url":"https://example.com"}"""))
         assertTrue(gate.request("device_control", """{"action":"wait_for_text","text":"Маркет"}"""))
         assertTrue(gate.request("device_control", """{"action":"set_text","text":"учебное задание"}"""))
         assertTrue(gate.request("device_control", """{"action":"click_text","text":"Огурец"}"""))
