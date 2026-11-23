@@ -457,7 +457,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         }
     }) { Text("Показать код привязки") }
     if (MasterServer.current?.running == true) {
-        Text("Адреса Склада (интерфейс сети и IP):\\n$serverAddress", color = Color.White, fontWeight = FontWeight.Medium)
+        Text("Адреса Склада (интерфейс сети и IP):\n$serverAddress", color = Color.White, fontWeight = FontWeight.Medium)
         Text("Для Bluetooth tethering подключи второй телефон через Bluetooth-модем Android и используй адрес интерфейса bnep/bt-pan, если он появился в списке. На Клиенте укажи этот IP и порт 8765.", color = muted, style = MaterialTheme.typography.bodySmall)
         code?.let { activeCode ->
             Text("Одноразовый код привязки · действует 5 минут", color = muted, style = MaterialTheme.typography.bodySmall)
