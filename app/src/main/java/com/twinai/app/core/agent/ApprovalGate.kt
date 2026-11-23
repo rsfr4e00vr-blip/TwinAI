@@ -1,6 +1,7 @@
 package com.twinai.app.core.agent
 
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -55,7 +56,7 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
             // Allow ordinary navigation/choice buttons, but keep consequential actions owner-approved.
             "click_text" -> {
                 val label = json.optString("text").trim()
-                label.isNotBlank() && !AUTOPILOT_SENSITIVE_LABEL.containsMatchIn(label)
+                label.isNotBlank() && !AUTOPILOT_SENSITIVE_LABEL.containsMatchIn(label.lowercase(Locale.ROOT))
             }
             else -> false
         }
@@ -63,7 +64,7 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
 
     private companion object {
         val AUTOPILOT_SENSITIVE_LABEL = Regex(
-            "(?i)(отправ|send|оплат|pay|купить|buy|заказ|order|delete|удал|очист|clear|сброс|reset|publish|публи|пост|подпис|subscribe|разреш|allow|grant|transfer|перевод|confirm|подтверд|сохранить|save|войти|login|sign.?in|парол|password|банк|карт|включ|выключ|enable|disable|activate|deactivate|установить|install|uninstall|подключ|disconnect|connect)"
+            "(отправ|send|оплат|pay|купить|buy|заказ|order|delete|удал|очист|clear|сброс|reset|publish|публи|пост|подпис|subscribe|разреш|allow|grant|transfer|перевод|confirm|подтверд|сохранить|save|войти|login|sign.?in|парол|password|банк|карт|включ|выключ|enable|disable|activate|deactivate|установить|install|uninstall|подключ|disconnect|connect)"
         )
     }
 
