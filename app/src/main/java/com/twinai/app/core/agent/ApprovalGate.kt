@@ -39,10 +39,14 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
      */
     private fun autopilotCanRunWithoutPrompt(tool: String, args: String): Boolean {
         if (tool == "write_file" || tool == "zip_project" || tool == "open_app") return true
-        if (tool != "device_control") return false
 
         val json = runCatching { JSONObject(args) }.getOrNull() ?: return false
         val action = json.optString("action")
+        if (tool == "system_action" && action == "open_url") {
+            val uri = runCatching { java.net.URI(json.optString("url")) }.getOrNull() ?: return false
+            return uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
+        }
+        if (tool != "device_control") return false
         return when (action) {
             "read_screen", "find_text", "wait_for_text", "system_info", "system_brightness_read",
             "back", "home", "recents", "notifications", "scroll_up", "scroll_down" -> true
