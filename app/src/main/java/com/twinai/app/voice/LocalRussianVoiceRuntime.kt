@@ -94,6 +94,14 @@ class LocalRussianVoiceRuntime(
         var activeRecorder: AudioRecord? = null
         var wakeLock: PowerManager.WakeLock? = null
         try {
+            // Acquire the CPU lock before model installation/loading as well as while listening.
+            // On OEM Android builds, a long first model setup can otherwise be suspended when
+            // the screen turns off, making the voice assistant appear to stop by itself.
+            val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TwinAI:VoiceListener").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
             onState("Устанавливаю локальные голосовые модели…")
             runBlocking {
                 installer.ensureAll(onProgress = onState)
@@ -165,11 +173,6 @@ class LocalRussianVoiceRuntime(
             require(activeRecorder.state == AudioRecord.STATE_INITIALIZED) { "Не удалось открыть микрофон" }
             recorder = activeRecorder
             activeRecorder.startRecording()
-            val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TwinAI:VoiceListener").apply {
-                setReferenceCounted(false)
-                acquire()
-            }
             onState(
                 if (identity.hasOwner()) {
                     if (commandRecognizer != null) "Vosk + Sherpa T-one готовы. Скажи «Твин»."
