@@ -31,7 +31,15 @@ class HubVoiceService : Service() {
         createChannel()
         startInForeground()
         TwinCore.get(this).gate.addPendingListener(approvalListener)
+        getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
+            .putBoolean("active", true)
+            .putString("status", "Голосовой модуль запускается. Загружаю локальные модели…")
+            .apply()
         controller = HubVoiceController(this, ::handleCommand) { state ->
+            getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
+                .putBoolean("active", true)
+                .putString("status", state)
+                .apply()
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
         }
         controller?.startContinuous()
@@ -47,7 +55,12 @@ class HubVoiceService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            ACTION_ENROLL_OWNER -> controller?.enrollOwner()
+            ACTION_ENROLL_OWNER -> {
+                getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
+                    .putString("status", "Подготавливаю запись трёх образцов голоса…")
+                    .apply()
+                controller?.enrollOwner()
+            }
             ACTION_APPROVE -> {
                 TwinCore.get(this).gate.answer(true)
                 approvalRequest = null
@@ -89,28 +102,32 @@ class HubVoiceService : Service() {
         val direct = directDeviceCommand(phrase)
         if (direct != null) return direct
         val core = TwinCore.get(this)
-        // On a Client phone, recognized speech is sent as text to the paired Warehouse.
-        // Raw microphone audio and owner voice samples remain local on this device.
+        // A Client can still talk to its own local model before pairing a Warehouse.
+        // If paired, normal speech uses chat and explicit phone actions use the remote agent.
         if (core.role.equals("client", ignoreCase = true)) {
             val warehouse = MasterClient(this)
-            return runCatching {
-                if (!warehouse.paired) {
-                    "Мастер не привязан к Складу. Открой Twin Connect и заверши привязку."
-                } else {
-                    warehouse.task(phrase)
-                }
-            }.getOrElse { "Не удалось передать запрос на Склад: ${it.message ?: "нет соединения"}" }
+            if (warehouse.paired) {
+                return runCatching {
+                    if (VoiceCommandParser.isAgentTask(phrase)) warehouse.task(phrase)
+                    else warehouse.chat(phrase)
+                }.getOrElse { "Не удалось связаться со Складом: ${it.message ?: "нет соединения"}. Проверь сеть или продолжи с локальной моделью." }
+            }
         }
         return runCatching {
-            val task = core.runTask(phrase) { event ->
-                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(event))
-            }
-            if (task.status == TaskStatus.SUCCEEDED) {
-                task.finalSummary?.takeIf { it.isNotBlank() } ?: "Задача выполнена, но агент не вернул итоговый ответ."
+            if (!VoiceCommandParser.isAgentTask(phrase)) {
+                // Normal speech goes to TwinAI's local chat model; the Warehouse is optional.
+                core.chat(phrase)
             } else {
-                "Задача не выполнена: ${task.error ?: task.status.name}"
+                val task = core.runTask(phrase) { event ->
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(event))
+                }
+                if (task.status == TaskStatus.SUCCEEDED) {
+                    task.finalSummary?.takeIf { it.isNotBlank() } ?: "Задача выполнена, но агент не вернул итоговый ответ."
+                } else {
+                    "Задача не выполнена: ${task.error ?: task.status.name}"
+                }
             }
-        }.getOrElse { "Не удалось выполнить голосовую задачу: ${it.message ?: "ошибка"}" }
+        }.getOrElse { "Не удалось обработать голосовой запрос: ${it.message ?: "ошибка"}" }
     }
 
     private fun directDeviceCommand(phrase: String): String? {
@@ -229,6 +246,10 @@ class HubVoiceService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
+            .putBoolean("active", false)
+            .putString("status", "Голосовой модуль остановлен")
+            .apply()
         controller?.destroy()
         controller = null
         TwinCore.get(this).gate.removePendingListener(approvalListener)

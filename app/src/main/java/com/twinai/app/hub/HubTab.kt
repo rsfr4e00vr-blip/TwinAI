@@ -22,12 +22,15 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 
 @Composable
 fun HubTab() {
     val context = LocalContext.current
     var active by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Голосовой модуль выключен") }
+    var voiceStatus by remember { mutableStateOf("Голос ещё не зарегистрирован") }
+    var voiceActive by remember { mutableStateOf(false) }
     var permissionRefresh by remember { mutableIntStateOf(0) }
     var enrollAfterPermission by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -37,6 +40,14 @@ fun HubTab() {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("twinai_voice_state", Context.MODE_PRIVATE)
+        while (true) {
+            voiceStatus = prefs.getString("status", "Голос ещё не зарегистрирован") ?: "Голос ещё не зарегистрирован"
+            voiceActive = prefs.getBoolean("active", false)
+            delay(500)
+        }
     }
     val micGranted = remember(permissionRefresh) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -195,20 +206,38 @@ fun HubTab() {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        OutlinedButton(onClick = {
-            val enroll = Intent(context, HubVoiceService::class.java).setAction(HubVoiceService.ACTION_ENROLL_OWNER)
-            if (micGranted) {
-                ContextCompat.startForegroundService(context, enroll)
-                active = true
-                status = "Запись образцов голоса: говори непрерывно на каждом из трёх четырёхсекундных этапов."
-            } else {
-                enrollAfterPermission = true
-                permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Записать мой голос · 3 образца") }
-
-        Text("Скажи «Твин, открой YouTube» одной фразой или отдельно «Твин», затем команду: «назад», «домой», «уведомления», «быстрые настройки», «громче», «введи текст», «прочитай экран» или задай вопрос нейросети. Яркость и таймер экрана меняются встроенными средствами Android. Команды выполняются после локальной проверки голоса владельца; защищённые системные операции могут быть ограничены Android.")
-        Text("Распознавание русской речи и проверка голоса работают локально после первой загрузки моделей. Для озвучивания ответов используется выбранный в Android системный голос. Голосовой профиль хранится в зашифрованном виде в Android Keystore.")
+        Divider()
+        Text("Голосовой разговор", style = MaterialTheme.typography.titleLarge)
+        Text("Шаг 1 из 3 · Зарегистрируй голос", style = MaterialTheme.typography.titleMedium)
+        Text("Нажми кнопку ниже. Разреши микрофон, если Android спросит. Затем три раза говори обычным голосом примерно по 4 секунды, пока TwinAI записывает образцы.", style = MaterialTheme.typography.bodyMedium)
+        Button(
+            onClick = {
+                val enroll = Intent(context, HubVoiceService::class.java).setAction(HubVoiceService.ACTION_ENROLL_OWNER)
+                if (micGranted) {
+                    runCatching { ContextCompat.startForegroundService(context, enroll) }
+                        .onSuccess {
+                            active = true
+                            status = "Запрос регистрации голоса отправлен. Следи за этапами ниже."
+                        }
+                        .onFailure { status = "Не удалось начать регистрацию: ${it.message ?: "ошибка Android"}" }
+                } else {
+                    enrollAfterPermission = true
+                    permission.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                }
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        ) { Text("🎙 Записать мой голос — 3 этапа") }
+        Text(voiceStatus, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        Text("Шаг 2 из 3 · Запусти прослушивание", style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (voiceActive || active) "TwinAI сейчас работает в фоне. Чтобы остановить, нажми «Остановить TwinAI» выше или кнопку в уведомлении."
+            else "После регистрации нажми «Запустить TwinAI» вверху этого раздела. Должно появиться уведомление «TwinAI активен».",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text("Шаг 3 из 3 · Начни разговор", style = MaterialTheme.typography.titleMedium)
+        Text("Скажи: «Твин, привет». Дождись ответа. Затем можешь задавать вопросы без повторного слова «Твин» в течение двух минут. Чтобы закончить, скажи: «заверши разговор».", style = MaterialTheme.typography.bodyMedium)
+        Text("Примеры команд: «Твин, открой YouTube», «Твин, открой настройки Wi-Fi», «Твин, прочитай экран», «Твин, сделай громче».", style = MaterialTheme.typography.bodySmall)
+        Text("Важно: распознавание речи и проверка владельца выполняются на телефоне. Для ответов нейросети на сложные вопросы нужна загруженная локальная модель. Подключение второго телефона не требуется для простых встроенных команд. Голосовой профиль хранится в Android Keystore.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Divider()
         Text("Приложения на телефоне · нажми для запуска")
         LazyColumn(modifier = Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
