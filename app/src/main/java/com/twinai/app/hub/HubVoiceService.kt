@@ -116,7 +116,7 @@ class HubVoiceService : Service() {
         return runCatching {
             if (!VoiceCommandParser.isAgentTask(phrase)) {
                 // Normal speech goes to TwinAI's local chat model; the Warehouse is optional.
-                core.chat(phrase)
+                core.chat(phrase) { /* Voice playback happens after the full answer is returned. */ }
             } else {
                 val task = core.runTask(phrase) { event ->
                     getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(event))
