@@ -115,16 +115,23 @@ class LocalRussianVoiceRuntime(
             }
             if (!running.get()) return
 
-            val speaker = installer.speakerFile
-            require(speaker.isFile) { "Модель проверки голоса владельца не установлена" }
-            extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
-                config = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(
-                    model = speaker.absolutePath,
-                    numThreads = 2,
-                    debug = false,
-                    provider = "cpu"
+            // Speaker verification is optional. Do not make the microphone listener depend on
+            // a separate 26 MB model that is downloaded only when the owner opts into voice lock.
+            if (identity.hasOwner() || enrollmentRequested) {
+                runBlocking { installer.ensureSpeakerModel(onProgress = onState) }
+                val speaker = installer.speakerFile
+                require(speaker.isFile) { "Модель проверки голоса владельца не установлена" }
+                extractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
+                    config = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(
+                        model = speaker.absolutePath,
+                        numThreads = 2,
+                        debug = false,
+                        provider = "cpu"
+                    )
                 )
-            )
+            } else {
+                extractor = null
+            }
 
             commandRecognizer = if (installer.isCommandAsrReady()) {
                 runCatching {
@@ -183,7 +190,10 @@ class LocalRussianVoiceRuntime(
                 if (identity.hasOwner()) {
                     if (commandRecognizer != null) "Vosk + Sherpa T-one готовы. Скажи «Твин»."
                     else "Vosk готов распознавать команды в резервном режиме. Скажи «Твин»."
-                } else "Локальные модели готовы. Сначала зарегистрируй свой голос."
+                } else {
+                    if (commandRecognizer != null) "Голосовое управление готово без голосовой блокировки. Скажи «Твин»."
+                    else "Голосовое управление готово в резервном режиме Vosk без голосовой блокировки. Скажи «Твин»."
+                }
             )
 
             val pcm = ShortArray(CHUNK_SAMPLES)
@@ -369,12 +379,15 @@ class LocalRussianVoiceRuntime(
             continueListeningForCommand(audioRecord, "Да, слушаю. Скажи команду.")
             return
         }
-        val embedding = runCatching { createEmbedding(samples) }.getOrNull()
-        if (embedding == null) {
-            continueListeningForCommand(audioRecord, "Скажи команду чуть длиннее, чтобы я могла проверить голос.")
-            return
-        }
+        // Only compute a speaker embedding when the owner explicitly enrolled a profile.
+        // Without a profile, ordinary voice control remains usable; Android permissions and
+        // the agent's action-approval gate still protect sensitive operations.
         if (identity.hasOwner()) {
+            val embedding = runCatching { createEmbedding(samples) }.getOrNull()
+            if (embedding == null) {
+                continueListeningForCommand(audioRecord, "Скажи команду чуть длиннее, чтобы я могла проверить голос.")
+                return
+            }
             val enrolled = identity.load()
             if (enrolled == null) {
                 conversationUntilMs = 0L
