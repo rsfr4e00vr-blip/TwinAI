@@ -10,7 +10,7 @@
 ## Connectivity status
 
 - **Mobile data / Internet:** already supported by the existing Cloudflare HTTPS/WSS relay. The owner must deploy the Worker in their own Cloudflare account, start the Warehouse relay, and pair the Client using the generated HTTPS endpoint and six-digit code. The Warehouse phone must stay online with its foreground service alive.
-- **Bluetooth direct connection:** not implemented yet. Bluetooth settings support in Android is not the same as a Bluetooth data transport; this branch does not claim Bluetooth pairing can carry TwinAI chat/tasks.
+- **Bluetooth:** Android Bluetooth tethering (PAN) may carry the existing IP connection if the Warehouse exposes a PAN address: enable Bluetooth tethering on the Warehouse, pair/connect the Client in Android settings, and enter the Warehouse's PAN IP plus port 8765 on the Client. This is not native TwinAI Bluetooth pairing/discovery or an RFCOMM implementation, and it still needs testing on both phones.
 - Do not expose the Warehouse's plain-HTTP LAN port directly to the public Internet. Use the HTTPS/WSS relay or a private VPN.
 
 ## Screen understanding status
