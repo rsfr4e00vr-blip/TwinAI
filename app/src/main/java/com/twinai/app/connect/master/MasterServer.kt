@@ -206,7 +206,7 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
                     val role = item.optString("role"); val content = item.optString("content")
                     if (role !in setOf("system", "user", "assistant")) return respond(out, 400, JSONObject().put("error", "invalid role"))
                     totalChars += content.length
-                    if (totalChars > 100_000) return respond(out, 413, JSONObject().put("error", "context too large"))
+                    if (totalChars > 200_000) return respond(out, 413, JSONObject().put("error", "context too large"))
                     messages += com.twinai.app.core.ai.ChatMessage(role, content)
                 }
                 val model = core.model()

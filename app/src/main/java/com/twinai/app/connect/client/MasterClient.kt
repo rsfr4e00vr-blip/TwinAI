@@ -261,7 +261,7 @@ class MasterClient(context: Context) {
         messages.forEach { message ->
             require(message.role in setOf("system", "user", "assistant")) { "Недопустимая роль сообщения." }
             totalChars += message.content.length
-            require(totalChars <= 100_000) { "Контекст запроса слишком большой." }
+            require(totalChars <= 200_000) { "Контекст запроса слишком большой." }
             payload.put(JSONObject().put("role", message.role).put("content", message.content))
         }
         val response = call("/v1/model/complete", "POST", JSONObject().put("messages", payload), timeoutMs = 180_000)

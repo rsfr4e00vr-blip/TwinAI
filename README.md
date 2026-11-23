@@ -149,4 +149,4 @@ Accessibility controls are enabled directly in Android settings and include navi
 - Relay startup is cancelled when Warehouse is stopped; the existing server watchdog remains active only while the owner keeps Warehouse running.
 - VersionCode 25 / 0.17.4-voice-execution. Full Android build and physical-device verification required.
 
-- API v3 inference request limit supports up to 128 chat messages / 100,000 characters so the 40-step agent budget does not hit an earlier message-count cap.
+- API v3 inference request limit supports up to 128 chat messages / 200,000 characters so the 40-step agent budget does not hit an earlier message-count cap.
