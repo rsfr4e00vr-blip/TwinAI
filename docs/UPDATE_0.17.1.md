@@ -15,7 +15,7 @@
 
 ## Screen understanding status
 
-- TwinAI can read visible text and content descriptions exposed by Android Accessibility, then pass that text to its configured language model for reasoning.
+- TwinAI reads visible text/content descriptions and now includes clickable element roles and available view IDs from Android Accessibility, then passes this structured context to its configured language model for reasoning.
 - This is useful screen-context analysis, but it is not screenshot-based visual understanding. Protected screens, image-only interfaces, and canvas-rendered controls may not expose readable information.
 - Accessibility must be explicitly enabled by the owner. Android security restrictions remain in force.
 
