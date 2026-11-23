@@ -133,10 +133,10 @@ class MasterService : Service() {
             // "generate code" step after starting the Warehouse.
             if (server.pairingCode == null) server.newPairingCode()
         }
-        Thread {
-            try { Thread.sleep(1200) } catch (_: InterruptedException) { return@Thread }
-            runCatching { WarehouseRelayClient.startSaved(applicationContext) }
-        }.start()
+        mainHandler.postDelayed({
+            // The owner may stop Warehouse during this delay; never revive its relay afterwards.
+            if (warehouseActive) runCatching { WarehouseRelayClient.startSaved(applicationContext) }
+        }, 1200)
         return START_STICKY
     }
 

@@ -1,6 +1,8 @@
 package com.twinai.app.hub
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCommandParserTest {
@@ -77,5 +79,20 @@ class VoiceCommandParserTest {
     @Test
     fun returnsEmptyNameWhenLaunchCommandHasNoApplication() {
         assertEquals("", VoiceCommandParser.appNameFromPhrase("Открой"))
+    }
+
+    @Test
+    fun compoundAppLaunchRequestsGoToAgent() {
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Открой Telegram и напиши брату привет"))
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Запусти Chrome, найди погоду и открой первый сайт"))
+        assertTrue(VoiceCommandParser.isAgentTask("Открой Telegram и напиши брату привет"))
+    }
+
+    @Test
+    fun deviceTogglesAreNotMisreadAsAppNames() {
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Включи фонарик"))
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Включи музыку"))
+        assertEquals(null, VoiceCommandParser.appNameFromPhrase("Включи Bluetooth"))
+        assertTrue(VoiceCommandParser.isAgentTask("Включи фонарик"))
     }
 }

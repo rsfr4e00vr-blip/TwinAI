@@ -103,3 +103,8 @@
 - Expanded AccessibilityService with explicit text input, screen text reading, long-press, gestures, quick settings, power dialog, split-screen and media volume controls.
 - Added editable memory/profile/history/knowledge/skill management and Warehouse API v2 endpoints.
 - Full Gradle build and real-device verification are still release gates; do not treat this development branch as device-certified.
+## 0.17.4 — local phone execution and voice parser fixes
+- Added Warehouse inference API v3 and local Client-side tool execution.
+- Improved compound voice routing, Accessibility clicks, and error reporting.
+- Prevented delayed relay startup after an explicit Warehouse Stop.
+- VersionCode 25 / 0.17.4-voice-execution.

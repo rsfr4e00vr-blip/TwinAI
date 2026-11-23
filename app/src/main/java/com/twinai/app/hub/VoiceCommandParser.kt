@@ -50,16 +50,23 @@ internal object VoiceCommandParser {
                 "перезагрузить ", "заблокировать ").any { unwrapped.startsWith(it) }
     }
 
+    /** Only parse standalone app launches; compound requests and phone toggles go to AgentRunner. */
     fun appNameFromPhrase(phrase: String): String? {
         val trimmed = phrase.trim()
-        val normalized = trimmed.lowercase()
+        val normalized = trimmed.lowercase().replace('ё', 'е')
         if (normalized in setOf("открой", "запусти", "включи")) return ""
         val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return null
         val requested = trimmed.drop(prefix.length)
             .replace(Regex("^(мне|пожалуйста)\\s+", RegexOption.IGNORE_CASE), "")
             .trim().trimEnd('.', ',', '!', '?')
         if (requested.isBlank()) return ""
-        return when (requested.lowercase().replace('ё', 'е')) {
+        val target = requested.lowercase().replace('ё', 'е')
+        if (Regex("\\s+(?:и|а потом|затем|после этого|и сразу|потом)\\s+").containsMatchIn(target)) return null
+        if (Regex("\\b(отправь|напиши|нажми|найди|введи|прочитай|прокрути|удали|создай|сохрани|покажи|перейди|открой раздел|позвони|набери|ответь|перешли|сфотографируй|сделай скриншот)\\b").containsMatchIn(target)) return null
+        if (target in setOf("музыку", "фонарик", "bluetooth", "блютуз", "wi-fi", "wifi", "вайфай",
+            "интернет", "мобильный интернет", "точку доступа", "звук", "громкость", "экран",
+            "яркость", "камеру", "скриншот", "режим полета", "авиарежим", "наушники")) return null
+        return when (target) {
             "ютуб", "ютьюб", "youtube" -> "YouTube"
             "телеграм", "телеграмм" -> "Telegram"
             "хром" -> "Chrome"

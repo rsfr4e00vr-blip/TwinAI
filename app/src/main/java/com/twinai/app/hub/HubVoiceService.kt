@@ -16,6 +16,7 @@ import com.twinai.app.core.TwinCore
 import com.twinai.app.core.agent.ApprovalGate
 import com.twinai.app.core.agent.TaskStatus
 import com.twinai.app.connect.client.MasterClient
+import com.twinai.app.connect.client.WarehouseTextModel
 
 class HubVoiceService : Service() {
     private var controller: HubVoiceController? = null
@@ -108,9 +109,17 @@ class HubVoiceService : Service() {
             val warehouse = MasterClient(this)
             if (warehouse.paired) {
                 return runCatching {
-                    if (VoiceCommandParser.isAgentTask(phrase)) warehouse.task(phrase)
-                    else warehouse.chat(phrase)
-                }.getOrElse { "Не удалось связаться со Складом: ${it.message ?: "нет соединения"}. Проверь сеть или продолжи с локальной моделью." }
+                    if (VoiceCommandParser.isAgentTask(phrase)) {
+                        // Warehouse supplies inference; the phone that heard the command executes its own device tools.
+                        val task = core.runTask(
+                            phrase,
+                            onEvent = { event -> getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(event)) },
+                            modelOverride = WarehouseTextModel(warehouse)
+                        )
+                        if (task.status == TaskStatus.SUCCEEDED) task.finalSummary ?: "Задача выполнена."
+                        else "Задача не выполнена: ${task.error ?: task.status.name}"
+                    } else warehouse.chat(phrase) { }
+                }.getOrElse { "Не удалось использовать модель Склада: ${it.message ?: "нет соединения"}. Проверь сеть и разрешения телефона." }
             }
         }
         return runCatching {
