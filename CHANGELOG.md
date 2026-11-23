@@ -2,7 +2,7 @@
 - Voice and Autopilot app launch now tolerate small transcription/typing mistakes in installed app names.
 - Russian app-name transliteration is supported for Latin-labelled apps.
 - Ambiguous fuzzy matches are rejected rather than opening the wrong application.
-- Documented existing mobile-data relay support and the fact that direct Bluetooth transport is not yet implemented.
+- Documented existing mobile-data relay support and the Bluetooth tethering (PAN) network option; direct RFCOMM discovery remains unimplemented.\n- Warehouse now lists active private IPv4 interface names and addresses to help select Wi-Fi, hotspot or Bluetooth-PAN routes.\n- Screen context includes clickable Accessibility roles and available view IDs.
 - Clarified that screen understanding currently uses Android Accessibility text, not general screenshot-based vision.
 - Android versionCode 22 / versionName 0.17.1-usability.
 
