@@ -160,4 +160,11 @@ class ApprovalGateTest {
         assertEquals("closed", events.poll(2, TimeUnit.SECONDS))
         gate.removePendingListener(listener)
     }
+
+    @Test
+    fun explicitFullAccessSkipsPerActionApproval() {
+        val gate = ApprovalGate(initialAutopilot = false)
+        gate.fullAccess = true
+        assertTrue(gate.request("device_control", """{"action":"tap","x":100,"y":200}"""))
+    }
 }

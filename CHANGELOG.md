@@ -108,3 +108,8 @@
 - Improved compound voice routing, Accessibility clicks, and error reporting.
 - Prevented delayed relay startup after an explicit Warehouse Stop.
 - VersionCode 25 / 0.17.4-voice-execution.
+
+
+## Full Access owner opt-in
+- Added a persistent Full Access switch, disabled by default, to bypass TwinAI's per-action approval prompts after the owner explicitly enables it on the device being controlled.
+- Android runtime permissions, protected screens, password fields and privileged system APIs remain enforced.

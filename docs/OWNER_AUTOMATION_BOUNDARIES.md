@@ -19,3 +19,8 @@ TwinAI starts in Agent mode by default (the setting is remembered) and is design
 - The agent has a 40-step ceiling per task and at most two retries to repair malformed model tool-call JSON. These bounds prevent runaway execution; they do not guarantee that every natural-language request can be completed.
 
 The model must report unavailable capabilities and failed tool results honestly. A model's statement is never proof that an action happened; the tool result is the source of execution status.
+
+
+## Explicit Full Access mode
+
+The separate persistent **Full Access** switch is off by default. When the owner turns it on on the phone being controlled, TwinAI skips its own per-action approval dialog for registered tools, including file changes and consequential UI actions. This is a broad owner opt-in and should only be enabled while the owner is in control. It does not grant Android permissions, bypass protected app screens/password fields, defeat app sandboxing, or unlock privileged system APIs. Android may still show its own permission and confirmation dialogs.

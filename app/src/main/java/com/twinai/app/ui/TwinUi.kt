@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.twinai.app.connect.client.MasterClient
+import com.twinai.app.connect.client.WarehouseTextModel
 import com.twinai.app.connect.client.WarehouseDiscovery
 import com.twinai.app.connect.master.MasterServer
 import com.twinai.app.connect.master.MasterService
@@ -153,10 +154,9 @@ fun ChatTab(context: Context) {
                         val acc = StringBuilder()
                         val result = try {
                             if (agentMode) {
-                                if (isClient) client.task(text) else {
-                                    val t = core.runTask(text)
-                                    t.finalSummary ?: ("Не выполнено: " + (t.error ?: ""))
-                                }
+                                val t = if (isClient) core.runTask(text, modelOverride = WarehouseTextModel(client)) else core.runTask(text)
+                                if (t.status == com.twinai.app.core.agent.TaskStatus.SUCCEEDED) t.finalSummary ?: "Задача выполнена."
+                                else "Не выполнено: " + (t.error ?: t.status.name)
                             } else {
                                 val onTok = { tok: String ->
                                     acc.append(tok)
@@ -217,6 +217,7 @@ fun DevicesTab(context: Context) {
     val core = remember { TwinCore.get(context) }
     val client = remember { MasterClient(context) }
     var role by remember { mutableStateOf(core.role) }
+    var fullAccess by remember { mutableStateOf(core.gate.fullAccess) }
     var info by remember { mutableStateOf("") }
     var anim by remember { mutableStateOf(TwinState.animations.value) }
     Card(colors = CardDefaults.cardColors(containerColor = card), shape = RoundedCornerShape(22.dp)) {
@@ -226,6 +227,17 @@ fun DevicesTab(context: Context) {
                 FilterChip(selected = role == "master", onClick = { role = "master"; core.role = "master" }, label = { Text("Склад") })
                 FilterChip(selected = role == "client", onClick = { role = "client"; core.role = "client" }, label = { Text("Мастер") })
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = fullAccess, onCheckedChange = {
+                    fullAccess = it
+                    core.gate.fullAccess = it
+                    context.getSharedPreferences("twinai_core", Context.MODE_PRIVATE)
+                        .edit().putBoolean("full_access", it).apply()
+                })
+                Spacer(Modifier.width(8.dp))
+                Text("Полный доступ: выполнять действия без отдельных подтверждений", color = if (fullAccess) Color(0xFFE0B86B) else muted)
+            }
+            Text("Включай только если сам управляешь телефоном. Это снимает подтверждения TwinAI, но не обходит разрешения Android, защищённые экраны и системные ограничения.", color = muted, style = MaterialTheme.typography.bodySmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = anim, onCheckedChange = { anim = it; TwinState.animations.value = it })
                 Spacer(Modifier.width(8.dp)); Text("Анимация аватара (расходует батарею)", color = muted)
@@ -395,7 +407,7 @@ private fun MasterPanel(context: Context, core: TwinCore, say: (String) -> Unit)
         })
         Spacer(Modifier.width(8.dp)); Text("Autopilot: безопасные действия без подтверждения", color = muted)
     }
-    Text("Без подтверждения: чтение экрана, поиск текста, навигация, запуск приложений и операции с файлами. Подтверждение останется для нажатий и ввода текста, внешних запросов, восстановления копий и других чувствительных действий.", color = muted, style = MaterialTheme.typography.bodySmall)
+    Text("Autopilot автоматически выполняет только безопасные действия: чтение экрана, поиск, ожидание, прокрутку и запуск приложений. Запись файлов и чувствительные действия требуют подтверждения, пока не включён отдельный переключатель «Полный доступ».", color = muted, style = MaterialTheme.typography.bodySmall)
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { knowledgePicker.launch(arrayOf("text/*", "application/json")) }) {
         Text("Добавить документ в базу знаний (txt, md, код)")
     }

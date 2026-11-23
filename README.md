@@ -150,3 +150,5 @@ Accessibility controls are enabled directly in Android settings and include navi
 - VersionCode 25 / 0.17.4-voice-execution. Full Android build and physical-device verification required.
 
 - API v3 inference request limit supports up to 128 chat messages / 200,000 characters so the 40-step agent budget does not hit an earlier message-count cap.
+
+- Added a separate, persistent **Full Access** owner switch on both Warehouse and Client. When explicitly enabled, it skips TwinAI's per-action approval prompts for registered tools; Android permissions and protected system boundaries still apply. It is off by default.

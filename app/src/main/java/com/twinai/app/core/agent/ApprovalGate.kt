@@ -18,6 +18,8 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
     )
 
     @Volatile var autopilot: Boolean = initialAutopilot
+    /** Explicit owner opt-in: skip TwinAI's per-action approval gate for all registered tools. */
+    @Volatile var fullAccess: Boolean = false
     @Volatile var onPending: ((Request?) -> Unit)? = null
 
     // Approval requests are serialized; UI and foreground-service listeners can all observe them.
@@ -70,6 +72,7 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
     }
 
     fun request(tool: String, args: String): Boolean {
+        if (fullAccess) return true
         if (autopilot && autopilotCanRunWithoutPrompt(tool, args)) return true
         return requestLock.withLock {
             if (autopilot && autopilotCanRunWithoutPrompt(tool, args)) return@withLock true
