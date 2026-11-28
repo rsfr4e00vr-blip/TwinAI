@@ -77,13 +77,25 @@ class HubVoiceService : Service() {
                     .apply()
                 controller?.enrollOwner()
             }
-            ACTION_SCREEN_RECORDING_PAUSE -> {
+            ACTION_SCREEN_RECORDING_START -> {
+                // Release the wake-word AudioRecord before the recorder opens the microphone.
                 controller?.stopContinuous()
                 screenRecordingPending = false
                 screenRecordingAccepted = false
                 getSharedPreferences("twinai_screen_recording", MODE_PRIVATE).edit()
                     .putBoolean("pending", false).putBoolean("accepted", false).apply()
-                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification("Запись экрана активна. Голосовое распознавание временно приостановлено."))
+                val capture = Intent(this, ScreenRecordingService::class.java)
+                    .setAction(ScreenRecordingService.ACTION_START)
+                    .putExtra(ScreenRecordingService.EXTRA_RESULT_CODE, intent.getIntExtra(ScreenRecordingService.EXTRA_RESULT_CODE, 0))
+                    .putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, intent.getParcelableExtra<Intent>(ScreenRecordingService.EXTRA_RESULT_DATA))
+                try {
+                    startForegroundService(capture)
+                } catch (error: Throwable) {
+                    controller?.startContinuous()
+                    getSystemService(NotificationManager::class.java).notify(
+                        NOTIFICATION_ID, notification("Не удалось запустить запись: ${error.message ?: "ошибка Android"}")
+                    )
+                }
             }
             ACTION_SCREEN_RECORDING_RESUME -> {
                 controller?.startContinuous()
@@ -358,7 +370,7 @@ class HubVoiceService : Service() {
         const val ACTION_ENROLL_OWNER = "com.twinai.app.hub.ENROLL_OWNER"
         const val ACTION_APPROVE = "com.twinai.app.hub.APPROVE"
         const val ACTION_DENY = "com.twinai.app.hub.DENY"
-        const val ACTION_SCREEN_RECORDING_PAUSE = "com.twinai.app.hub.PAUSE_FOR_SCREEN_RECORDING"
+        const val ACTION_SCREEN_RECORDING_START = "com.twinai.app.hub.START_SCREEN_RECORDING"
         const val ACTION_SCREEN_RECORDING_RESUME = "com.twinai.app.hub.RESUME_AFTER_SCREEN_RECORDING"
         private const val CHANNEL_ID = "twinai_voice"
         private const val NOTIFICATION_ID = 7312
