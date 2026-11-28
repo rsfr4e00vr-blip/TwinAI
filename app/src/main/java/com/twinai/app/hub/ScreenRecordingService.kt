@@ -91,7 +91,8 @@ class ScreenRecordingService : Service() {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> startForeground(
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             )
             else -> startForeground(NOTIFICATION_ID, notification)
         }
@@ -183,7 +184,7 @@ class ScreenRecordingService : Service() {
         if (!stopping.compareAndSet(false, true)) return
         val file = output
         val uri = outputUri
-        val stopped = runCatching { recorder?.stop() }.isSuccess
+        val stopped = recorder != null && runCatching { recorder?.stop() }.isSuccess
         runCatching { recorder?.reset() }
         runCatching { recorder?.release() }
         recorder = null
