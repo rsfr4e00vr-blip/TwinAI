@@ -227,6 +227,12 @@ class HubVoiceService : Service() {
             "начни запись", "запусти запись"
         ).any { normalized.contains(it) }
         if (!startRequest) return null
+        val notifications = getSystemService(NotificationManager::class.java)
+        val channelDisabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            notifications.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        if (!notifications.areNotificationsEnabled() || channelDisabled) {
+            return "Сначала включи уведомления TwinAI в настройках Android. Без кнопки в уведомлении Android не даст безопасно открыть разрешение на запись экрана."
+        }
         screenRecordingPending = true
         screenRecordingAccepted = false
         prefs.edit().putBoolean("pending", true).putBoolean("accepted", false)
