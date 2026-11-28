@@ -62,7 +62,8 @@ class HubVoiceService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        val commandIntent = intent ?: return START_NOT_STICKY
+        when (commandIntent.action) {
             ACTION_STOP -> {
                 controller?.stopContinuous()
                 controller?.destroy()
@@ -93,8 +94,8 @@ class HubVoiceService : Service() {
                     .putBoolean("pending", false).putBoolean("accepted", false).apply()
                 val capture = Intent(this, ScreenRecordingService::class.java)
                     .setAction(ScreenRecordingService.ACTION_START)
-                    .putExtra(ScreenRecordingService.EXTRA_RESULT_CODE, intent.getIntExtra(ScreenRecordingService.EXTRA_RESULT_CODE, 0))
-                    .putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, intent.getParcelableExtra<Intent>(ScreenRecordingService.EXTRA_RESULT_DATA))
+                    .putExtra(ScreenRecordingService.EXTRA_RESULT_CODE, commandIntent.getIntExtra(ScreenRecordingService.EXTRA_RESULT_CODE, 0))
+                    .putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, if (Build.VERSION.SDK_INT >= 33) commandIntent.getParcelableExtra(ScreenRecordingService.EXTRA_RESULT_DATA, Intent::class.java) else @Suppress("DEPRECATION") commandIntent.getParcelableExtra(ScreenRecordingService.EXTRA_RESULT_DATA))
                 try {
                     startForegroundService(capture)
                 } catch (error: Throwable) {
