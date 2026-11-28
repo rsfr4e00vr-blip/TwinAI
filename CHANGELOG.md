@@ -1,3 +1,12 @@
+## Unreleased — 0.18.0 hardening candidate (not released)
+
+- Hardened agent web fetching with HTTP(S) URL validation, public DNS address checks, redirect revalidation, content-type allowlisting, bounded reads and guaranteed connection cleanup.
+- Bounded sandbox file reads to 1 MB, training imports to 100 KB, and ZIP exports to 1000 files / 100 MB; ZIP output is staged before finalization.
+- Added regression tests for URL safety, path traversal, symlink escape, oversized reads/archives and ZIP integrity.
+- Replaced the Warehouse HTTP server's unbounded cached thread pool with bounded concurrency and overload rejection.
+- Added a broad source audit report and an explicit CI/device release checklist.
+- No versionCode bump or release claim: GitHub Actions jobs currently have runner_id=0 and zero steps, so the build and tests have not run.
+
 ## 0.17.6 — Battery diagnostics reliability and trend intelligence
 
 - Missing/invalid Android battery readings are now represented as unknown, never as 0%.
