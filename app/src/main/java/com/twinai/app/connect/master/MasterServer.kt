@@ -15,7 +15,9 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Minimal HTTP/1.1 server for the paired Client phone. Plain HTTP: use only on a trusted local Wi-Fi.
@@ -24,7 +26,13 @@ import java.util.concurrent.Executors
 class MasterServer(private val context: Context, private val core: TwinCore, val port: Int = 8765) {
     private val tokens = context.getSharedPreferences("twinai_master_tokens", Context.MODE_PRIVATE)
     private val rng = SecureRandom()
-    private val pool = Executors.newCachedThreadPool()
+    // Bound concurrent clients: an unbounded cached pool lets a noisy LAN peer create
+    // an arbitrary number of blocked request threads.
+    private val pool = ThreadPoolExecutor(
+        2, 8, 30, TimeUnit.SECONDS,
+        ArrayBlockingQueue(32),
+        ThreadPoolExecutor.AbortPolicy()
+    )
     @Volatile private var server: ServerSocket? = null
     @Volatile var pairingCode: String? = null; private set
     @Volatile private var pairingExpires = 0L
@@ -103,7 +111,12 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
             advertiseOnLocalNetwork()
             while (!socket.isClosed) {
                 val client = try { socket.accept() } catch (e: Exception) { break }
-                pool.execute { runCatching { handle(client) }; runCatching { client.close() } }
+                try {
+                    pool.execute { runCatching { handle(client) }; runCatching { client.close() } }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    // Under overload, reject and close the socket instead of spawning more threads.
+                    runCatching { client.close() }
+                }
             }
         }
     }
