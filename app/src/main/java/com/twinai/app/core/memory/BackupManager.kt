@@ -39,6 +39,9 @@ class BackupManager(
                     val source = File(root, sub)
                     if (!source.exists()) continue
                     val canonicalRoot = source.canonicalFile
+                    require(canonicalRoot.toPath().normalize() == source.absoluteFile.toPath().normalize()) {
+                        "Каталог $sub является символической ссылкой"
+                    }
                     source.walkTopDown().forEach { file ->
                         if (!file.isFile) return@forEach
                         val canonical = file.canonicalFile
