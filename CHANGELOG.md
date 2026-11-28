@@ -7,6 +7,8 @@
 - Replaced the Warehouse HTTP server's unbounded cached thread pool with bounded concurrency, header count/size limits and overload rejection.
 - Added a broad source audit report and an explicit CI/device release checklist.
 - BackupManager now bounds backup/restore to 1,000 entries, 100 MB total and 10 MB per file by default, rejects traversal/symlink escapes and stages each restored file before replacing the destination.
+- ChatArchive now rejects malformed or oversized history without replacing it with an empty archive; writes use a temporary file and atomic replacement, with 20,000-record / 32 MB storage bounds and bounded search results.
+- Added four ChatArchive regression tests for CRUD/search, corruption preservation, oversized-file rejection and result-limit clamping.
 - Added six backup/restore regression tests for round-trip, Zip Slip, entry-count limits, expanded-size limits and oversized source files.
 - AgentRunner now limits model responses to 64 KB, tool arguments to 24 KB and tool names to 80 characters; each tool call has a 45-second default cooperative deadline, and coroutine cancellation is represented as CANCELLED rather than an ordinary tool failure; pending approval waits are interruptible and release the approval queue when cancelled.
 - No versionCode bump or release claim: latest Actions APK run 46190790211 and emulator run 46190790260 have runner_id=0 and zero steps, so Gradle/Kotlin/CMake and unit/instrumentation tests have not run.
