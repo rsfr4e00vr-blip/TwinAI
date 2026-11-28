@@ -104,6 +104,46 @@ class BackupManagerTest {
         assertTrue(File(root, "backups").listFiles().orEmpty().none { it.extension == "zip" })
     }
 
+    @Test
+    fun rejectsZipSlipDirectoryEntry() {
+        val root = temporary.newFolder("zip-slip-directory")
+        val backups = File(root, "backups").apply { mkdirs() }
+        val outside = File(root.parentFile, "escaped-directory")
+        writeZip(File(backups, "backup-directory.zip"), "../escaped-directory/" to "")
+        val manager = BackupManager(root)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.restoreLatest()
+        }
+        assertFalse(outside.exists())
+    }
+
+    @Test
+    fun countsDirectoryEntriesTowardArchiveLimit() {
+        val root = temporary.newFolder("directory-entry-limit")
+        val backups = File(root, "backups").apply { mkdirs() }
+        writeZip(File(backups, "backup-directories.zip"),
+            "memory/" to "",
+            "memory/one.txt" to "1")
+        val manager = BackupManager(root, maxEntries = 1, maxTotalBytes = 100, maxEntryBytes = 100)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.restoreLatest()
+        }
+        assertFalse(File(root, "memory/one.txt").exists())
+    }
+
+    @Test
+    fun rejectsSymlinkedBackupRoot() {
+        val outside = temporary.newFolder("outside-backup-root")
+        val link = File(temporary.root, "linked-backup-root")
+        java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath())
+
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            BackupManager(link)
+        }
+    }
+
     private fun writeZip(file: File, vararg entries: Pair<String, String>) {
         ZipOutputStream(file.outputStream()).use { zip ->
             entries.forEach { (name, text) ->
