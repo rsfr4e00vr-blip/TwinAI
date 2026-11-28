@@ -6,7 +6,7 @@
 - AgentRunner now rejects oversized model responses (64 KB), oversized tool arguments (24 KB) and excessively long tool names; tool execution has a 45-second default cooperative deadline, and coroutine cancellation is represented as CANCELLED; pending approval waits are interruptible, so cancelling a task also releases the serialized approval slot.
 - Added 27 new regression tests across URL/DNS, file/ZIP limits, model-response/argument bounds, tool timeouts and cancellation.
 - Added comprehensive QA audit and explicit CI/device release gates in `docs/QA_AUDIT_0.18.0.md`.
-- Latest PR #27 Actions runs recorded before the final approval-cancellation commits: APK build run 46190790211 and emulator smoke run 46190790260. Both have runner_id=0, empty runner_name and zero steps. No Gradle/Kotlin/CMake task or JVM/instrumentation test execution is confirmed. APK build and tests remain unverified; no versionCode bump or release claim.
+- Latest PR #27 Actions runs on the current source: APK build run 46191465008 and emulator smoke run 46191465033. Both jobs report runner_id=0, empty runner_name and zero steps; no build or test command ran. Both have runner_id=0, empty runner_name and zero steps. No Gradle/Kotlin/CMake task or JVM/instrumentation test execution is confirmed. APK build and tests remain unverified; no versionCode bump or release claim.
 - Remaining risks: local Master/Client HTTP is unencrypted; Full Access bypasses the app's own approval gate when explicitly enabled; Android platform restrictions and real-device validation remain.
 
 ## 0.17.2 agent and sync update
