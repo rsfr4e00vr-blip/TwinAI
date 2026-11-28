@@ -20,6 +20,7 @@ class ScreenCapturePermissionActivity : ComponentActivity() {
         if (granted) requestScreenCapture()
         else {
             Toast.makeText(this, "Для записи звука разреши TwinAI доступ к микрофону.", Toast.LENGTH_LONG).show()
+            cancelPendingRecording()
             finish()
         }
     }
@@ -36,6 +37,7 @@ class ScreenCapturePermissionActivity : ComponentActivity() {
             startService(startRecording)
         } else {
             Toast.makeText(this, "TwinAI: разрешение на запись экрана не предоставлено.", Toast.LENGTH_LONG).show()
+            cancelPendingRecording()
         }
         finish()
     }
@@ -47,6 +49,13 @@ class ScreenCapturePermissionActivity : ComponentActivity() {
         } else {
             requestScreenCapture()
         }
+    }
+
+    private fun cancelPendingRecording() {
+        startService(
+            Intent(this, HubVoiceService::class.java)
+                .setAction(HubVoiceService.ACTION_SCREEN_RECORDING_CANCEL)
+        )
     }
 
     private fun requestScreenCapture() {
