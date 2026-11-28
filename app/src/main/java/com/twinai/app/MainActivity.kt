@@ -120,9 +120,17 @@ private fun BatteryCard(s: DeviceSnapshot) {
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF182630)), shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("BATTERY", color = Color(0xFF9EB3C5))
-            Text("${s.batteryPercent}%", style = MaterialTheme.typography.displayMedium, color = Color.White, fontWeight = FontWeight.Bold)
-            LinearProgressIndicator(progress = { s.batteryPercent / 100f }, modifier = Modifier.fillMaxWidth(), color = Color(0xFF67DCA3), trackColor = Color(0xFF2C3B46))
-            Text(if (s.isCharging) "Charging / plugged in" else "On battery", color = Color(0xFF67DCA3))
+            Text(s.batteryPercent.takeIf { it in 0..100 }?.let { "$it%" } ?: "N/A", style = MaterialTheme.typography.displayMedium, color = Color.White, fontWeight = FontWeight.Bold)
+            if (s.batteryPercent in 0..100) {
+                LinearProgressIndicator(progress = { s.batteryPercent / 100f }, modifier = Modifier.fillMaxWidth(), color = Color(0xFF67DCA3), trackColor = Color(0xFF2C3B46))
+            } else {
+                Text("Android battery percentage is unavailable", color = Color(0xFF9EADBD))
+            }
+            Text(when {
+                s.batteryPercent !in 0..100 -> "Battery reading unavailable"
+                s.isCharging -> "Charging / plugged in"
+                else -> "On battery"
+            }, color = Color(0xFF67DCA3))
         }
     }
 }
@@ -143,6 +151,7 @@ private fun OptimizerCard(s: DeviceSnapshot) {
             Text("TwinAI · Диагностика", color = Color(0xFF67DCA3), fontWeight = FontWeight.Bold)
             Text(
                 when {
+                    s.batteryPercent !in 0..100 -> "Android не предоставил уровень заряда. Обновите диагностику."
                     s.batteryPercent < 15 -> "Заряд критически низкий. Включите энергосбережение Android."
                     s.batteryPercent < 25 -> "Заряд низкий. Рекомендуется подключить зарядку."
                     s.temperatureC != null && s.temperatureC!! > 40 -> "Температура батареи повышена (${s.temperatureC}°C). Избегайте тяжёлых задач."
@@ -163,10 +172,17 @@ private fun BatteryDetails(snapshot: DeviceSnapshot, store: BatteryHistoryStore,
     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF182630)), shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("BATTERY AI", color = Color(0xFF67DCA3), fontWeight = FontWeight.Bold)
-            Text("${snapshot.batteryPercent}%", style = MaterialTheme.typography.displayLarge, color = Color.White, fontWeight = FontWeight.Bold)
-            LinearProgressIndicator(progress = { snapshot.batteryPercent / 100f }, modifier = Modifier.fillMaxWidth(), color = Color(0xFF67DCA3), trackColor = Color(0xFF2C3B46)
-            )
-            Text(if (snapshot.isCharging) "Charging or full" else "Discharging", color = Color(0xFFB7C7D5))
+            Text(snapshot.batteryPercent.takeIf { it in 0..100 }?.let { "$it%" } ?: "N/A", style = MaterialTheme.typography.displayLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            if (snapshot.batteryPercent in 0..100) {
+                LinearProgressIndicator(progress = { snapshot.batteryPercent / 100f }, modifier = Modifier.fillMaxWidth(), color = Color(0xFF67DCA3), trackColor = Color(0xFF2C3B46))
+            } else {
+                Text("Android battery percentage is unavailable", color = Color(0xFF9EADBD))
+            }
+            Text(when {
+                snapshot.batteryPercent !in 0..100 -> "Battery reading unavailable"
+                snapshot.isCharging -> "Charging or full"
+                else -> "Discharging"
+            }, color = Color(0xFFB7C7D5))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetricCard("Battery temp", snapshot.temperatureC?.let { "%.1f°C".format(it) } ?: "N/A", "Current sensor", Modifier.weight(1f))
                 MetricCard("Voltage", snapshot.batteryVoltageMv?.let { "${it} mV" } ?: "N/A", "Battery voltage", Modifier.weight(1f))
@@ -178,7 +194,8 @@ private fun BatteryDetails(snapshot: DeviceSnapshot, store: BatteryHistoryStore,
             Text("History · local only", color = Color.White, fontWeight = FontWeight.SemiBold)
             if (points.size >= 2) {
                 BatteryHistoryChart(points, Modifier.fillMaxWidth().height(130.dp))
-                Text("Saved samples: ${points.size} · history is collected on refresh and at least 15-minute intervals when a sample is recorded.", color = Color(0xFF9EADBD), style = MaterialTheme.typography.bodySmall)
+                Text(BatteryTrendAnalyzer.analyze(points).description, color = Color(0xFFB7C7D5))
+                Text("Saved samples: ${points.size} · history is collected while TwinAI is used and on manual refresh; no hidden background tracking.", color = Color(0xFF9EADBD), style = MaterialTheme.typography.bodySmall)
             } else {
                 Text("History will form as measurements are collected. Press Refresh to save a sample.", color = Color(0xFF9EADBD))
             }
@@ -190,7 +207,8 @@ private fun BatteryDetails(snapshot: DeviceSnapshot, store: BatteryHistoryStore,
             Text("Battery recommendations", color = Color(0xFF67DCA3), fontWeight = FontWeight.Bold)
             val recommendation = when {
                 snapshot.temperatureC != null && snapshot.temperatureC >= 42f -> "Battery temperature is high. Pause heavy tasks and move the phone away from heat."
-                snapshot.batteryPercent <= 15 && !snapshot.isCharging -> "Charge soon. Consider Android Battery Saver to reduce background use."
+                snapshot.batteryPercent in 0..15 && !snapshot.isCharging -> "Charge soon. Consider Android Battery Saver to reduce background use."
+                snapshot.batteryPercent !in 0..100 -> "Battery level is unavailable from Android. Refresh the reading and check the system battery indicator."
                 snapshot.isCharging && snapshot.temperatureC != null && snapshot.temperatureC >= 38f -> "Charging while warm. Avoid intensive games or navigation until temperature falls."
                 else -> "No urgent battery warning from the available readings. Avoid heat and review apps with unusually high battery usage in Android Settings."
             }

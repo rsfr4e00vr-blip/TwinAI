@@ -191,7 +191,8 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
                 .put("modelReady", core.modelAvailable()))
             method == "GET" && path == MasterServiceContract.DIAGNOSTICS_ROUTE -> {
                 val s = DeviceDiagnostics.read(context)
-                respond(out, 200, JSONObject().put("battery", s.batteryPercent).put("charging", s.isCharging)
+                val batteryValue: Any = s.batteryPercent.takeIf { it in 0..100 } ?: JSONObject.NULL
+                respond(out, 200, JSONObject().put("battery", batteryValue).put("charging", s.isCharging)
                     .put("tempC", s.temperatureC?.toDouble() ?: JSONObject.NULL)
                     .put("ramFreeMb", s.ramAvailableMb).put("ramTotalMb", s.ramTotalMb).put("storageFreeGb", s.storageFreeGb))
             }

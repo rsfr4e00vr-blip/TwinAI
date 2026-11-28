@@ -1,6 +1,6 @@
 # TwinAI — Local-first Android AI Agent
 
-**Current development: 0.17.5 device-profile update (Android device validation required)**
+**Current development: 0.17.6 battery diagnostics reliability (Android build and device validation required)**
 
 **Stage 13 · version 0.17.5 (voice control + owner-controlled agent + learned-data sync)**
 

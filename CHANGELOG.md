@@ -1,3 +1,11 @@
+## 0.17.6 — Battery diagnostics reliability and trend intelligence
+
+- Missing/invalid Android battery readings are now represented as unknown, never as 0%.
+- Battery history skips unknown percentages and ignores malformed/out-of-range records.
+- Battery screen estimates discharge rate and approximate remaining time from the latest uninterrupted discharge window, only when enough valid samples exist.
+- Device status and Warehouse diagnostics preserve unknown battery values as JSON null rather than a false 0%.
+- Added pure Kotlin regression tests for battery reading and trend edge cases.
+
 ## 0.17.5 — device-specific Warehouse / Client setup\n- First-install device detection suggests Redmi 10C as Warehouse and OPPO Reno5 Lite (CPH2205) as Client.\n- Automatic role suggestion runs only when no role has previously been saved; manual owner selection is preserved across restarts and upgrades.\n- Added pure Kotlin unit tests for supported device identifiers and unknown-device fallback.\n- Updated device topology documentation and app versionCode 26 / versionName 0.17.5-device-profiles.\n- Android CI, installation on both named phones, and actual voice/network tests remain release gates.\n\n## 0.17.3 — voice control reliability and Android actions
 - Voice owner enrollment is optional for basic use. If a voice profile exists, recognized commands are checked against it; otherwise voice commands remain available and sensitive Agent tools still use approval.
 - Expanded spoken-action classification for calling, messaging, alarms, timers, camera, screenshots, connectivity, app settings and common modal requests such as “can you…”.
