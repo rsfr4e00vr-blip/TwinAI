@@ -3,6 +3,10 @@ package com.twinai.app.core.agent
 import com.twinai.app.core.ai.ChatMessage
 import com.twinai.app.core.ai.OfflineModel
 import com.twinai.app.core.ai.TextModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.util.UUID
 
@@ -14,6 +18,9 @@ sealed class AgentAction {
 
 object AgentJson {
     fun parse(raw: String): AgentAction {
+        if (raw.length > AgentSafety.MAX_MODEL_RESPONSE_CHARS) {
+            return AgentAction.Invalid("Ответ модели превышает допустимый размер.")
+        }
         val trimmed = raw.trim()
         val start = trimmed.indexOf('{')
         val end = trimmed.lastIndexOf('}')
@@ -32,11 +39,17 @@ object AgentJson {
             val name = obj.opt("tool") as? String
                 ?: return AgentAction.Invalid("Имя инструмента должно быть строкой.")
             if (name.isBlank()) return AgentAction.Invalid("Модель не указала имя инструмента.")
+            if (name.length > AgentSafety.MAX_TOOL_NAME_CHARS) {
+                return AgentAction.Invalid("Имя инструмента превышает допустимую длину.")
+            }
             val args = if (!obj.has("args")) {
                 "{}"
             } else {
                 (obj.opt("args") as? JSONObject)?.toString()
                     ?: return AgentAction.Invalid("Аргументы инструмента должны быть JSON-объектом.")
+            }
+            if (args.length > AgentSafety.MAX_TOOL_ARGUMENT_CHARS) {
+                return AgentAction.Invalid("Аргументы инструмента превышают допустимый размер.")
             }
             return AgentAction.Call(name.trim(), args)
         }
@@ -53,6 +66,7 @@ class AgentRunner(
     private val gate: ApprovalGate,
     private val context: (String) -> String,
     private val personality: String = "Ты — TwinAI, персональная ИИ-помощница. Общайся дружелюбно, естественно и честно.",
+    private val toolTimeoutMs: Long = AgentSafety.TOOL_TIMEOUT_MS,
 ) {
     private fun systemPrompt(): String = """
 $personality
@@ -73,6 +87,8 @@ ${tools.descriptions().joinToString("\n")}
         if (!model.isReady()) return AgentTask(id, clean, status = TaskStatus.FAILED, error = OfflineModel.NOTICE)
         val steps = mutableListOf<AgentStep>()
         try {
+            val taskContext = currentCoroutineContext()
+            taskContext.ensureActive()
             val ctx = context(clean)
             val msgs = mutableListOf(
                 ChatMessage("system", systemPrompt()),
@@ -80,7 +96,9 @@ ${tools.descriptions().joinToString("\n")}
             )
             var formatRetries = 0
             for (i in 1..AgentSafety.MAX_STEPS_PER_TASK) {
+                taskContext.ensureActive()
                 val raw = model.complete(msgs)
+                taskContext.ensureActive()
                 when (val action = AgentJson.parse(raw)) {
                     is AgentAction.Final -> {
                         val failed = steps.filter { it.status == StepStatus.FAILED }
@@ -116,11 +134,24 @@ ${tools.descriptions().joinToString("\n")}
                             msgs += ChatMessage("user", "Ошибка: инструмента '${action.tool}' нет. Доступны: ${tools.descriptions().size} шт., см. список.")
                             continue
                         }
+                        taskContext.ensureActive()
                         onEvent("→ ${tool.name} ${action.args.take(120)}")
                         val allowed = !AgentSafety.requiresApproval(tool) || gate.request(tool.name, action.args)
-                        val result = if (allowed) runCatching { tool.execute(action.args) }
-                            .getOrElse { ToolResult(false, "Сбой: ${it.message}") }
-                        else ToolResult(false, "Пользователь отклонил действие.")
+                        taskContext.ensureActive()
+                        val result = if (!allowed) {
+                            ToolResult(false, "Пользователь отклонил действие.")
+                        } else {
+                            withTimeoutOrNull(toolTimeoutMs.coerceIn(1_000L, 180_000L)) {
+                                try {
+                                    tool.execute(action.args)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    ToolResult(false, "Сбой: ${error.message ?: error.javaClass.simpleName}")
+                                }
+                            } ?: ToolResult(false, "Инструмент не завершился за ${toolTimeoutMs.coerceIn(1_000L, 180_000L) / 1000} с. Шаг остановлен.")
+                        }
+                        taskContext.ensureActive()
                         steps += AgentStep(stepId, tool.name, toolName = tool.name,
                             status = if (result.success) StepStatus.SUCCEEDED else StepStatus.FAILED,
                             resultSummary = result.summary)
@@ -130,6 +161,9 @@ ${tools.descriptions().joinToString("\n")}
                 }
             }
             return AgentTask(id, clean, status = TaskStatus.FAILED, steps = steps, error = "Достигнут лимит шагов.")
+        } catch (cancelled: CancellationException) {
+            runCatching { onEvent("Задача отменена") }
+            return AgentTask(id, clean, status = TaskStatus.CANCELLED, steps = steps, error = "Выполнение задачи отменено.")
         } catch (e: Exception) {
             return AgentTask(id, clean, status = TaskStatus.FAILED, steps = steps, error = e.message ?: e.javaClass.simpleName)
         }
