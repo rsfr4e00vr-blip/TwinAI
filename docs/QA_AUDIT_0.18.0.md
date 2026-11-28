@@ -158,3 +158,10 @@ GitHub Actions API показывает для обоих jobs `runner_id = 0`, 
 - Android APK run: `46193763522` — failed before any step; no APK artifact.
 - Emulator smoke run: `46193763483` — failed before any step; no test artifact.
 - All three were retried (attempt 2) and failed again within seconds with no runner steps. This does not indicate a Kotlin/Gradle compile error; the runner did not execute checkout or build commands.
+
+
+## Follow-up — restore preflight (2026-11-28)
+- Added a read-only first pass over the complete backup archive before any live file replacement.
+- The preflight validates entry paths, duplicate names, symlinked ancestors, entry count, per-file expanded size and total expanded size while consuming the archive stream. A malformed or oversized later entry therefore fails before earlier entries can alter live data.
+- Added a regression test that places a valid overwrite first and a traversal entry last, then verifies the original file remains unchanged.
+- This is a preflight safety improvement, not a fully transactional multi-file commit: an I/O or filesystem failure during the subsequent apply pass can still leave some earlier files applied. Android/Gradle test execution remains unverified until Actions obtains a runner.
