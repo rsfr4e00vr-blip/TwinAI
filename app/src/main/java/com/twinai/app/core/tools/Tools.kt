@@ -142,20 +142,54 @@ class SearchKnowledgeTool(private val kb: com.twinai.app.core.memory.KnowledgeBa
 
 class WebFetchTool : AgentTool {
     override val name = "web_fetch"
-    override val description = """web_fetch {"url":"https://..."} — загрузить текст веб-страницы (нужно подтверждение, нужен интернет)"""
+    override val description = """web_fetch {"url":"https://..."} — загрузить текст публичной веб-страницы (нужно подтверждение, без доступа к локальным сетям)"""
     override val requiresApproval = true
+
     override suspend fun execute(input: String): ToolResult {
-        val url = args(input).optString("url")
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return ToolResult(false, "Нужен http(s) адрес")
-        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-        c.connectTimeout = 8000
-        c.readTimeout = 12000
-        c.setRequestProperty("User-Agent", "TwinAI/0.3")
-        if (c.responseCode !in 200..299) return ToolResult(false, "HTTP ${c.responseCode}")
-        val raw = c.inputStream.use { it.readBytes().take(300_000).toByteArray() }.toString(Charsets.UTF_8)
-        val text = raw.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
-            .replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim().take(8000)
-        return ToolResult(true, "Загружено ${text.length} символов", text)
+        val requested = args(input).optString("url")
+        return runCatching {
+            var current = PublicWebUrlPolicy.validate(requested)
+            repeat(6) { redirectCount ->
+                val connection = current.openConnection() as java.net.HttpURLConnection
+                try {
+                    connection.instanceFollowRedirects = false
+                    connection.requestMethod = "GET"
+                    connection.connectTimeout = 8_000
+                    connection.readTimeout = 12_000
+                    connection.useCaches = false
+                    connection.setRequestProperty("User-Agent", "TwinAI/0.18")
+                    connection.setRequestProperty("Accept", "text/html,text/plain,application/json,application/xhtml+xml")
+                    val status = connection.responseCode
+                    if (status in 300..399) {
+                        if (redirectCount >= 5) return ToolResult(false, "Слишком много перенаправлений")
+                        val location = connection.getHeaderField("Location") ?: return ToolResult(false, "Сервер вернул перенаправление без адреса")
+                        current = PublicWebUrlPolicy.validate(java.net.URL(current, location).toString())
+                        return@repeat
+                    }
+                    if (status !in 200..299) return ToolResult(false, "HTTP $status")
+                    val mime = connection.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+                    if (mime !in setOf("text/html", "text/plain", "application/json", "application/xhtml+xml", "text/xml")) {
+                        return ToolResult(false, "TwinAI не загружает этот тип содержимого: " + mime.ifBlank { "не указан" })
+                    }
+                    val raw = connection.inputStream.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (total < 300_000) {
+                            val read = stream.read(buffer, 0, minOf(buffer.size, 300_000 - total))
+                            if (read < 0) break
+                            out.write(buffer, 0, read)
+                            total += read
+                        }
+                        out.toByteArray().toString(Charsets.UTF_8)
+                    }
+                    val text = raw.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\\\1>"), " ")
+                        .replace(Regex("<[^>]+>"), " ").replace(Regex("\\\\s+"), " ").trim().take(8000)
+                    return ToolResult(true, "Загружено до 300 КБ с публичного сайта: " + text.length + " символов", text)
+                } finally { connection.disconnect() }
+            }
+            ToolResult(false, "Не удалось завершить перенаправление")
+        }.getOrElse { ToolResult(false, it.message ?: "Не удалось загрузить страницу") }
     }
 }
 
