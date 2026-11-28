@@ -129,13 +129,13 @@ class AgentRunnerTest {
             tools = ToolRegistry(listOf(SlowTool())),
             gate = ApprovalGate(),
             context = { "" },
-            toolTimeoutMs = 1_000L
+            toolTimeoutMs = 100L
         )
 
         val task = runner.run("Запусти медленный тест")
 
         assertEquals(TaskStatus.FAILED, task.status)
-        assertTrue(task.error.orEmpty().contains("Инструмент не завершился"))
+        assertTrue(task.error.orEmpty().contains("100 мс"))
         assertEquals(StepStatus.FAILED, task.steps.single().status)
     }
 
