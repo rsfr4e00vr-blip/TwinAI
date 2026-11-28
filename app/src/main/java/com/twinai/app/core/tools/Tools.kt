@@ -111,7 +111,8 @@ class DeviceStatusTool(private val context: Context) : AgentTool {
     override val requiresApproval = false
     override suspend fun execute(input: String): ToolResult {
         val s = DeviceDiagnostics.read(context)
-        val text = "Батарея ${s.batteryPercent}%, зарядка=${s.isCharging}, температура=${s.temperatureC ?: "н/д"}°C, " +
+        val battery = s.batteryPercent.takeIf { it in 0..100 }?.let { "$it%" } ?: "неизвестно"
+        val text = "Батарея $battery, зарядка=${s.isCharging}, температура=${s.temperatureC ?: "н/д"}°C, " +
             "RAM свободно ${s.ramAvailableMb}/${s.ramTotalMb} МБ, хранилище свободно ${"%.1f".format(s.storageFreeGb)} ГБ"
         return ToolResult(true, text, text)
     }
