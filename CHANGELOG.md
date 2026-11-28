@@ -6,7 +6,7 @@
 - Added 28 new regression tests across URL/DNS safety, path traversal, symlink escape, oversized reads/archives, ZIP integrity, oversized model responses/tool arguments, tool timeouts and cancellation handling.
 - Replaced the Warehouse HTTP server's unbounded cached thread pool with bounded concurrency, header count/size limits and overload rejection.
 - Added a broad source audit report and an explicit CI/device release checklist.
-- BackupManager now bounds backup/restore to 1,000 entries, 100 MB total and 10 MB per file by default, rejects traversal/symlink escapes and stages each restored file before replacing the destination.
+- BackupManager now bounds backup/restore to 1,000 ZIP entries, 100 MB total and 10 MB per file by default, rejects traversal and symlinked roots/directories, counts directory entries against limits, stages each restored file and atomically finalizes uniquely named backups.
 - ChatArchive now rejects malformed or oversized history without replacing it with an empty archive; writes use a temporary file and atomic replacement, with 20,000-record / 32 MB storage bounds and bounded search results.
 - LocalMemoryStore, SkillLibrary and UserProfile now use bounded fail-closed JSON persistence with atomic writes; KnowledgeBase adds canonical-path/symlink checks, file/count/storage limits, bounded search and rejects oversized text rather than silently truncating it.
 - Added regression tests for persistent memory, skills, profile and knowledge-base CRUD, corruption preservation, size/count limits and path escapes.
