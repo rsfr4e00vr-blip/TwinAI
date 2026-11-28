@@ -36,6 +36,8 @@ The voice router sends clear work requests to the multi-step agent instead of tr
 
 The agent plans steps, calls only registered tools, and returns a result. A request that needs a missing tool or Android permission must stop and explain what is missing; it must not claim the action succeeded. Sending messages, deleting data, purchases, publishing, and other consequential actions must remain confirmation-gated.
 
+You can also teach a reusable workflow by voice: “Твин, обучи: подготовка отчёта | открой документы, собери цифры, сравни с прошлым месяцем и сохрани итог | работа, отчёты”. The skill is stored locally and can be retrieved as context for later relevant agent tasks. This teaches a workflow description; it does not retrain model weights or grant new Android permissions.
+
 ## Setup
 
 1. Grant microphone permission and start the voice foreground service.
