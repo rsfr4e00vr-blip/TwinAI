@@ -27,6 +27,7 @@ object BatteryAdvisor {
         val suspects = mutableListOf<String>()
 
         when {
+            snapshot.batteryPercent !in 0..100 -> actions += "Android не предоставил достоверный уровень заряда. Обновите измерение и проверьте системный индикатор батареи."
             snapshot.batteryPercent < 15 -> actions += "Заряд критически низкий — подключите зарядку и включите энергосбережение Android."
             snapshot.batteryPercent < 25 -> actions += "Заряд низкий. Закройте тяжёлые приложения и снизьте яркость."
             else -> actions += "Уровень заряда в приемлемом диапазоне."
@@ -72,7 +73,7 @@ object BatteryAdvisor {
         actions += "TwinAI не удаляет приложения сам и не меняет настройки системы без вашего подтверждения."
 
         val summary = buildString {
-            append("Батарея ${snapshot.batteryPercent}%")
+            append(if (snapshot.batteryPercent in 0..100) "Батарея ${snapshot.batteryPercent}%" else "Уровень заряда неизвестен")
             if (snapshot.isCharging) append(", на зарядке")
             snapshot.temperatureC?.let { append(", ${"%.1f".format(it)}°C") }
             append(". RAM свободно ${snapshot.ramAvailableMb} МБ.")
