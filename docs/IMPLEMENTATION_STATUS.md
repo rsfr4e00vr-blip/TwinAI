@@ -166,3 +166,10 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - `LocalMemoryStore` is capped at 500 notes / 8 MB; `SkillLibrary` at 300 skills / 16 MB; `UserProfile` at 150 facts / 1 MB. Per-entry text limits are enforced.
 - Corrupt JSON is no longer silently replaced by empty data. Six regression tests cover CRUD/import/merge, limits and preservation of damaged originals.
 - Tests remain unexecuted until GitHub Actions assigns a runner.
+
+
+## KnowledgeBase and reproducible VIP source package (unreleased)
+- KnowledgeBase validates plain file names before sanitization, rejects path separators and canonical-path/symlink escapes, and caps storage at 500 files / 50 MB total / 2 MB per file.
+- Search is bounded by per-file and aggregate scan limits. Oversized input text is rejected instead of silently truncated.
+- Added five JVM regression tests for CRUD/search, traversal rejection, oversized text, file-count limits and symlinked directories. Test execution is still pending CI runner availability.
+- Added `.github/workflows/source-package.yml`: `git archive` creates `TwinAI_VIP.zip`, validates it with `unzip -t`, and uploads it as `TwinAI_VIP-source` artifact for 30 days. Latest package runs still fail before steps because no GitHub runner was assigned; no artifact is available yet.
