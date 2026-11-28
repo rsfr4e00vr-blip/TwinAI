@@ -3,6 +3,9 @@ package com.twinai.app.core.memory
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -114,18 +117,29 @@ class BackupManager(
                     require(parent.canonicalFile.toPath().normalize() == parent.absoluteFile.toPath().normalize()) {
                         "Путь восстановления содержит символическую ссылку"
                     }
-                    var copied = 0L
-                    FileOutputStream(target).use { output ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        while (true) {
-                            val read = zin.read(buffer)
-                            if (read < 0) break
-                            copied += read
-                            total += read
-                            require(copied <= maxEntryBytes) { "Файл в архиве слишком большой" }
-                            require(total <= maxTotalBytes) { "Распакованный архив слишком большой" }
-                            output.write(buffer, 0, read)
+                    val staged = File(parent, ".${target.name}.${UUID.randomUUID()}.restore")
+                    try {
+                        var copied = 0L
+                        FileOutputStream(staged).use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            while (true) {
+                                val read = zin.read(buffer)
+                                if (read < 0) break
+                                copied += read
+                                total += read
+                                require(copied <= maxEntryBytes) { "Файл в архиве слишком большой" }
+                                require(total <= maxTotalBytes) { "Распакованный архив слишком большой" }
+                                output.write(buffer, 0, read)
+                            }
                         }
+                        try {
+                            Files.move(staged.toPath(), target.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                            Files.move(staged.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                        }
+                    } finally {
+                        staged.delete()
                     }
                 }
                 zin.closeEntry()
