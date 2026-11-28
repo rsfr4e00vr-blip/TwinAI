@@ -143,7 +143,7 @@ GitHub Actions API показывает для обоих jobs `runner_id = 0`, 
 - Изменения исходников внесены в ветку PR #27.
 - В hardening-пакете добавлены 46 регрессионных JVM-тестов: URL/DNS, файловые операции/ZIP, AgentRunner/ApprovalGate, резервные копии, история чатов, память/навыки/профиль и база знаний.
 - Во всём текущем дереве исходников обнаружено 98 аннотаций `@Test` (97 JVM и 1 instrumentation smoke test); это подсчёт тестов в исходниках, не результат их выполнения.
-- Проверка содержимого файлов и логики выполнена статически через исходники GitHub. Дополнительно KnowledgeBase и BackupManager отдельно скомпилированы локальным Kotlin compiler; smoke checks прошли для save/read/search/delete, traversal, symlink rejection, ZIP round-trip, Zip Slip directory entry и лимита ZIP entries. Это не заменяет Android Gradle build и не означает, что 95 тестов проекта выполнены.
+- Проверка содержимого файлов и логики выполнена статически через исходники GitHub. Дополнительно собраны отдельные Kotlin smoke harnesses на основе текущей логики KnowledgeBase и BackupManager; они скомпилированы локальным Kotlin compiler. Проверены save/read/search/delete, traversal, symlink rejection, ZIP round-trip, Zip Slip directory entry и лимит ZIP entries. Это не компиляция всего Android-модуля. Это не заменяет Android Gradle build и не означает, что 95 тестов проекта выполнены.
 - Unit tests не запускались: runner отсутствует.
 - APK не собран и не приложен.
 - Добавлен workflow `.github/workflows/source-package.yml`, который создаёт проверяемый `TwinAI_VIP.zip` и публикует его как GitHub Actions artifact; пока runner не назначается, ZIP artifact не создан.
