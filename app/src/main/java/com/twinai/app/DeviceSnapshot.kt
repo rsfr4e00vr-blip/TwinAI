@@ -2,6 +2,7 @@ package com.twinai.app
 
 
 data class DeviceSnapshot(
+    /** 0..100 when available; -1 when Android did not provide a valid reading. */
     val batteryPercent: Int,
     val temperatureC: Float?,
     val isCharging: Boolean,
