@@ -87,10 +87,11 @@ class ZipProjectTool(private val sb: Sandbox) : AgentTool {
         if (files.size > 1000) return ToolResult(false, "В архиве допускается не более 1000 файлов")
         val totalBytes = files.sumOf { it.length() }
         if (totalBytes > 100L * 1024L * 1024L) return ToolResult(false, "Размер исходных файлов превышает лимит архива 100 МБ")
+        val tempOut = File(out.parentFile, out.name + ".tmp")
         var count = 0
         var writtenBytes = 0L
         try {
-            ZipOutputStream(out.outputStream()).use { zip ->
+            ZipOutputStream(tempOut.outputStream()).use { zip ->
                 files.forEach { file ->
                     zip.putNextEntry(ZipEntry(file.relativeTo(dir).path.replace(File.separatorChar, '/')))
                     file.inputStream().use { input ->
@@ -107,8 +108,10 @@ class ZipProjectTool(private val sb: Sandbox) : AgentTool {
                     count++
                 }
             }
+            if (out.exists() && !out.delete()) error("Не удалось заменить старый ZIP")
+            if (!tempOut.renameTo(out)) error("Не удалось завершить сохранение ZIP")
         } catch (error: Throwable) {
-            out.delete()
+            tempOut.delete()
             throw error
         }
         return ToolResult(true, "Создан _exports/${dir.name}.zip, файлов: $count, исходный размер: $writtenBytes байт")
