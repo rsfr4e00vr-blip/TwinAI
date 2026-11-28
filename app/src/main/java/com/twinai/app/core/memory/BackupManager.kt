@@ -112,6 +112,11 @@ class BackupManager(
     fun restoreLatest(): Int {
         val zip = latest() ?: return -1
         require(zip.canonicalFile.parentFile == dir.canonicalFile) { "Архив находится вне каталога резервных копий" }
+
+        // Validate the complete archive before touching live data. A malformed late
+        // entry must never leave earlier files partially restored.
+        preflightArchive(zip)
+
         val base = root.canonicalFile.path + File.separator
         val seen = HashSet<String>()
         var count = 0
@@ -168,6 +173,64 @@ class BackupManager(
             }
         }
         return count
+    }
+
+    /**
+     * Fully reads and validates every ZIP entry without writing to the live data tree.
+     * This catches late traversal entries, duplicate names, CRC/read failures and
+     * expanded-size violations before restoreLatest starts replacing any file.
+     */
+    private fun preflightArchive(archive: File) {
+        val base = root.canonicalFile.path + File.separator
+        val seen = HashSet<String>()
+        var entryCount = 0
+        var total = 0L
+
+        ZipInputStream(FileInputStream(archive)).use { zin ->
+            var entry = zin.nextEntry
+            while (entry != null) {
+                val name = entry.name
+                val normalizedName = if (entry.isDirectory) name.removeSuffix("/") else name
+                val allowed = isAllowedEntry(normalizedName) ||
+                    (entry.isDirectory && normalizedName in BACKUP_DIRS)
+                require(allowed) { "Архив содержит недопустимый путь" }
+                require(seen.add(normalizedName)) { "Архив содержит повторяющийся путь" }
+                entryCount++
+                require(entryCount <= maxEntries) { "В архиве слишком много элементов" }
+
+                val target = File(root.canonicalFile, normalizedName).canonicalFile
+                require(target.path.startsWith(base)) { "Путь архива выходит за пределы хранилища" }
+                val lexicalTarget = File(root.canonicalFile, normalizedName).absoluteFile
+                require(target.toPath().normalize() == lexicalTarget.toPath().normalize()) {
+                    "Путь восстановления содержит символическую ссылку"
+                }
+                var ancestor = lexicalTarget.parentFile
+                while (ancestor != null && ancestor.toPath().normalize().startsWith(root.canonicalFile.toPath())) {
+                    if (ancestor.exists()) {
+                        require(ancestor.canonicalFile.toPath().normalize() == ancestor.absoluteFile.toPath().normalize()) {
+                            "Путь восстановления содержит символическую ссылку"
+                        }
+                    }
+                    if (ancestor == root.canonicalFile) break
+                    ancestor = ancestor.parentFile
+                }
+
+                if (!entry.isDirectory) {
+                    var copied = 0L
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val read = zin.read(buffer)
+                        if (read < 0) break
+                        copied += read
+                        total += read
+                        require(copied <= maxEntryBytes) { "Файл в архиве слишком большой" }
+                        require(total <= maxTotalBytes) { "Распакованный архив слишком большой" }
+                    }
+                }
+                zin.closeEntry()
+                entry = zin.nextEntry
+            }
+        }
     }
 
     private fun isAllowedEntry(name: String): Boolean {
