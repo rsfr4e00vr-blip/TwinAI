@@ -76,16 +76,10 @@ DNS-rebinding окно между предварительной проверк�
 ## 4. Автоматическая проверка — блокер инфраструктуры
 
 Последние GitHub Actions runs для PR #27:
-- Android APK build: run `46189393822`
-- Emulator smoke test: run `46189393835`
+- Android APK build: run `46190054210`
+- Emulator smoke test: run `46190054194`
 
-Для обоих GitHub API вернул:
-- `runner_id = 0`
-- `runner_name = ""`
-- `steps = []`
-- начало и завершение примерно за одну секунду.
-
-Это означает, что GitHub не назначил runner и job не дошёл до checkout, Gradle, Kotlin, CMake или тестов. Поэтому текущий красный статус не локализует ошибку исходников. Нужна доступность GitHub-hosted runner/Actions minutes или подключённый self-hosted runner с Android SDK/NDK.
+Для этих новых runs список steps, полученный через GitHub Actions API, также пуст. Ранее для jobs этого PR API явно возвращал `runner_id = 0` и пустые `runner_name/steps`; текущие сведения не показывают запуск checkout/build. Это инфраструктурный блокер запуска, а не доказательство ошибки Kotlin/NDK. Для диагностики нужен назначенный GitHub-hosted runner либо self-hosted runner с Android SDK/NDK.
 
 ## 5. Проверки, которые должны пройти до выпуска
 
