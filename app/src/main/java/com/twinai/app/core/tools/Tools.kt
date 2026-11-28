@@ -55,7 +55,7 @@ class ReadFileTool(private val sb: Sandbox) : AgentTool {
             if (total > 1_000_000) return ToolResult(false, "Файл больше 1 МБ. Для больших файлов используй импорт документа в базу знаний.")
             out.toByteArray().toString(Charsets.UTF_8)
         }
-        return ToolResult(true, "Прочитано не более 1 МБ (1 символов)", content)
+        return ToolResult(true, "Прочитано не более 1 МБ (" + content.length + " символов)", content)
     }
 }
 
@@ -80,7 +80,7 @@ class ZipProjectTool(private val sb: Sandbox) : AgentTool {
     override val requiresApproval = true
     override suspend fun execute(input: String): ToolResult {
         val dir = sb.resolve(args(input).optString("path"))
-        if (!dir.isDirectory || dir == sb.root) return ToolResult(false, "Укажите подпапку проекта")
+        if (!dir.isDirectory || dir == sb.root || dir == sb.resolve("_exports")) return ToolResult(false, "Укажите обычную подпапку проекта, не корень и не _exports")
         val out = sb.resolve("_exports/${dir.name}.zip")
         out.parentFile?.mkdirs()
         val files = dir.walkTopDown().filter { it.isFile }.take(1001).toList()
@@ -88,25 +88,30 @@ class ZipProjectTool(private val sb: Sandbox) : AgentTool {
         val totalBytes = files.sumOf { it.length() }
         if (totalBytes > 100L * 1024L * 1024L) return ToolResult(false, "Размер исходных файлов превышает лимит архива 100 МБ")
         var count = 0
-        ZipOutputStream(out.outputStream()).use { zip ->
-            files.forEach { file ->
-                zip.putNextEntry(ZipEntry(file.relativeTo(dir).path.replace(File.separatorChar, '/')))
-                file.inputStream().use { input ->
-                    val buffer = ByteArray(8192)
-                    var copied = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        copied += read
-                        if (copied > file.length() + 1L) error("Файл изменился во время архивации")
-                        zip.write(buffer, 0, read)
+        var writtenBytes = 0L
+        try {
+            ZipOutputStream(out.outputStream()).use { zip ->
+                files.forEach { file ->
+                    zip.putNextEntry(ZipEntry(file.relativeTo(dir).path.replace(File.separatorChar, '/')))
+                    file.inputStream().use { input ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            writtenBytes += read
+                            if (writtenBytes > 100L * 1024L * 1024L) error("Исходные файлы изменились и превысили лимит 100 МБ")
+                            zip.write(buffer, 0, read)
+                        }
                     }
+                    zip.closeEntry()
+                    count++
                 }
-                zip.closeEntry()
-                count++
             }
+        } catch (error: Throwable) {
+            out.delete()
+            throw error
         }
-        return ToolResult(true, "Создан _exports/${dir.name}.zip, файлов: $count, исходный размер: $totalBytes байт")
+        return ToolResult(true, "Создан _exports/${dir.name}.zip, файлов: $count, исходный размер: $writtenBytes байт")
     }
 }
 
