@@ -35,11 +35,17 @@ class ScreenCapturePermissionActivity : ComponentActivity() {
                 .putExtra(ScreenRecordingService.EXTRA_RESULT_CODE, result.resultCode)
                 .putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, data)
             startService(startRecording)
+            Toast.makeText(this, "TwinAI подготавливает запись экрана…", Toast.LENGTH_SHORT).show()
+            // Keep this Activity visible while the foreground voice service releases AudioRecord
+            // and starts the MediaProjection foreground service. This avoids a background-start race.
+            window.decorView.postDelayed({
+                if (!isFinishing) finish()
+            }, 4_000L)
         } else {
             Toast.makeText(this, "TwinAI: разрешение на запись экрана не предоставлено.", Toast.LENGTH_LONG).show()
             cancelPendingRecording()
+            finish()
         }
-        finish()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
