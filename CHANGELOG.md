@@ -1,8 +1,9 @@
 ## Unreleased — 0.18.0 hardening candidate (not released)
 
-- Hardened agent web fetching with HTTP(S) URL validation, public DNS address checks, redirect revalidation, content-type allowlisting, bounded reads and guaranteed connection cleanup.
+- Hardened agent web fetching with HTTP(S) URL validation, public DNS address checks at the actual OkHttp socket-route resolution, disabled proxy use, manual redirect revalidation, content-type allowlisting and bounded response reads.
+- Expanded IPv4/IPv6 filtering, including IPv4-mapped IPv6, documentation and transition ranges. Added connection-time DNS regression tests for changing answers and IPv6 edge cases.
 - Bounded sandbox file reads to 1 MB, training imports to 100 KB, and ZIP exports to 1000 files / 100 MB; ZIP output is staged before finalization.
-- Added regression tests for URL safety, path traversal, symlink escape, oversized reads/archives and ZIP integrity.
+- Added 17 regression tests across URL/DNS safety, path traversal, symlink escape, oversized reads/archives and ZIP integrity.
 - Replaced the Warehouse HTTP server's unbounded cached thread pool with bounded concurrency, header count/size limits and overload rejection.
 - Added a broad source audit report and an explicit CI/device release checklist.
 - No versionCode bump or release claim: GitHub Actions jobs currently have runner_id=0 and zero steps, so the build and tests have not run.
