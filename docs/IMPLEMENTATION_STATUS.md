@@ -4,7 +4,7 @@
 - Bounded file reads (1 MB), training imports (100 KB), ZIP export (1000 files / 100 MB) and Warehouse HTTP server client concurrency.
 - Added 17 regression tests for URL/DNS safety, DNS answer changes, IPv6 ranges, path traversal, symlink escape, oversized files/archives and ZIP integrity.
 - Added comprehensive QA audit and explicit CI/device release gates in `docs/QA_AUDIT_0.18.0.md`.
-- Current PR #27 GitHub Actions jobs previously failed before any step: GitHub API reported runner_id=0 and steps=[]. No Gradle/Kotlin/CMake task has executed. APK build and tests remain unverified; no versionCode bump or release claim.
+- Latest recorded PR #27 Actions runs (APK run 46190134723; emulator run 46190134627) failed with empty job-step lists. The current source correction commit `b16ba453caa6fcfd8b041be21dfb5997ac6a1c83` has no associated workflow run in the available run lookup. No Gradle/Kotlin/CMake task or JVM test execution is confirmed. APK build and tests remain unverified; no versionCode bump or release claim.
 - Remaining risks: local Master/Client HTTP is unencrypted; Full Access bypasses the app's own approval gate when explicitly enabled; Android platform restrictions and real-device validation remain.
 
 ## 0.17.2 agent and sync update
