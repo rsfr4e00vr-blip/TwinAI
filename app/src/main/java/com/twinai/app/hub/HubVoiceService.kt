@@ -79,7 +79,14 @@ class HubVoiceService : Service() {
             }
             ACTION_SCREEN_RECORDING_START -> {
                 // Release the wake-word AudioRecord before the recorder opens the microphone.
-                controller?.stopContinuous()
+                val micReleased = controller?.stopContinuousAndWait() ?: true
+                if (!micReleased) {
+                    controller?.startContinuous()
+                    getSystemService(NotificationManager::class.java).notify(
+                        NOTIFICATION_ID, notification("Микрофон ещё занят голосовым движком. Повтори запуск записи через несколько секунд.")
+                    )
+                    return START_NOT_STICKY
+                }
                 screenRecordingPending = false
                 screenRecordingAccepted = false
                 getSharedPreferences("twinai_screen_recording", MODE_PRIVATE).edit()
