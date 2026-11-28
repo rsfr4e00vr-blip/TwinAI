@@ -38,10 +38,10 @@ class KnowledgeBaseTest {
     }
 
     @Test
-    fun rejectsOversizedUtf8FileBeforeWriting() {
+    fun rejectsOversizedTextBeforeWriting() {
         val dir = temporary.newFolder("utf8-limit")
         val base = KnowledgeBase(dir)
-        val tooLarge = "я".repeat((KnowledgeBase.MAX_FILE_BYTES / 2L).toInt() + 1)
+        val tooLarge = "я".repeat(KnowledgeBase.MAX_FILE_CHARS + 1)
 
         assertThrows(IllegalArgumentException::class.java) {
             base.save("large.txt", tooLarge)
