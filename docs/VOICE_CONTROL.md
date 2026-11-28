@@ -24,6 +24,18 @@ The Warehouse foreground service uses a visible ongoing notification, a partial 
 
 TwinAI cannot bypass Android permissions, app sandboxing, password fields, secure screens, app-level authentication, or system-only APIs. Some apps expose little or no Accessibility information. Calls, messages, payments, publishing, deletion, and other consequential actions remain subject to explicit confirmation in the relevant UI. A command that Android or an app refuses must stop and report the refusal.
 
+## Natural-language task requests
+
+The voice router sends clear work requests to the multi-step agent instead of treating them as ordinary conversation. For example:
+
+- “Твин, задача: найди в интернете актуальные цены на SSD и сравни варианты”.
+- “Твин, спланируй поездку на выходные и составь список дел”.
+- “Твин, проанализируй документ и сохрани краткий вывод в заметку”.
+- “Твин, открой Telegram и найди последнее сообщение от …”.
+- “Твин, хочу, чтобы ты проверила свободное место и сообщила результат”.
+
+The agent plans steps, calls only registered tools, and returns a result. A request that needs a missing tool or Android permission must stop and explain what is missing; it must not claim the action succeeded. Sending messages, deleting data, purchases, publishing, and other consequential actions must remain confirmation-gated.
+
 ## Setup
 
 1. Grant microphone permission and start the voice foreground service.
