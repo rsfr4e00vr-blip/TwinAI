@@ -1,49 +1,151 @@
 package com.twinai.app.core.memory
 
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-/** Backs up memory + knowledge into app-private zips on the Warehouse phone (keeps the 5 newest). */
-class BackupManager(private val root: File) {
+/** Bounded backup/restore for app-private memory and knowledge directories. */
+class BackupManager(
+    private val root: File,
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    private val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+    private val maxEntryBytes: Long = DEFAULT_MAX_ENTRY_BYTES
+) {
     private val dir = File(root, "backups").apply { mkdirs() }
 
+    init {
+        require(maxEntries in 1..10_000)
+        require(maxTotalBytes in 1..1_073_741_824L)
+        require(maxEntryBytes in 1..maxTotalBytes)
+    }
+
+    @Synchronized
     fun create(): File {
-        val out = File(dir, "backup-${System.currentTimeMillis()}.zip")
-        ZipOutputStream(out.outputStream()).use { zip ->
-            for (sub in listOf("memory", "knowledge")) {
-                File(root, sub).walkTopDown().filter { it.isFile }.forEach { f ->
-                    zip.putNextEntry(ZipEntry(f.relativeTo(root).path.replace(File.separatorChar, '/')))
-                    f.inputStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
+        check(dir.isDirectory || dir.mkdirs()) { "Не удалось создать папку резервных копий" }
+        val stamp = System.currentTimeMillis()
+        val out = File(dir, "backup-$stamp.zip")
+        val tmp = File(dir, ".backup-$stamp.tmp")
+        var entries = 0
+        var total = 0L
+        try {
+            ZipOutputStream(FileOutputStream(tmp)).use { zip ->
+                for (sub in BACKUP_DIRS) {
+                    val source = File(root, sub)
+                    if (!source.exists()) continue
+                    val canonicalRoot = source.canonicalFile
+                    source.walkTopDown().forEach { file ->
+                        if (!file.isFile) return@forEach
+                        val canonical = file.canonicalFile
+                        require(canonical.path.startsWith(canonicalRoot.path + File.separator)) {
+                            "Файл выходит за пределы $sub"
+                        }
+                        val length = file.length()
+                        require(length <= maxEntryBytes) { "Файл слишком большой: ${file.name}" }
+                        entries++
+                        require(entries <= maxEntries) { "Слишком много файлов для резервной копии" }
+                        total += length
+                        require(total <= maxTotalBytes) { "Резервная копия превышает допустимый размер" }
+                        val name = file.relativeTo(root).path.replace(File.separatorChar, '/')
+                        require(isAllowedEntry(name)) { "Недопустимое имя файла в резервной копии" }
+                        zip.putNextEntry(ZipEntry(name))
+                        FileInputStream(file).use { input ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            var copied = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                copied += read
+                                require(copied <= maxEntryBytes && copied <= length + 1L) {
+                                    "Файл изменился во время резервного копирования"
+                                }
+                                zip.write(buffer, 0, read)
+                            }
+                        }
+                        zip.closeEntry()
+                    }
                 }
             }
+            check(tmp.length() <= maxTotalBytes) { "Архив превысил допустимый размер" }
+            check(tmp.renameTo(out)) { "Не удалось завершить резервную копию" }
+        } catch (error: Exception) {
+            tmp.delete()
+            out.delete()
+            throw error
         }
-        dir.listFiles().orEmpty().filter { it.extension == "zip" }.sortedByDescending { it.lastModified() }.drop(5).forEach { it.delete() }
+
+        dir.listFiles().orEmpty()
+            .filter { it.isFile && it.extension == "zip" && it != out }
+            .sortedByDescending { it.lastModified() }
+            .drop(KEEP_BACKUPS - 1)
+            .forEach { it.delete() }
         return out
     }
 
-    fun latest(): File? = dir.listFiles().orEmpty().filter { it.extension == "zip" }.maxByOrNull { it.lastModified() }
+    fun latest(): File? = dir.listFiles().orEmpty()
+        .filter { it.isFile && it.extension == "zip" }
+        .maxByOrNull { it.lastModified() }
 
-    /** Returns restored file count, or -1 when no backup exists. Guards against path traversal. */
+    /** Returns restored file count, or -1 when no backup exists. */
+    @Synchronized
     fun restoreLatest(): Int {
         val zip = latest() ?: return -1
-        val base = root.canonicalPath + File.separator
+        require(zip.canonicalFile.parentFile == dir.canonicalFile) { "Архив находится вне каталога резервных копий" }
+        val base = root.canonicalFile.path + File.separator
+        val seen = HashSet<String>()
         var count = 0
-        ZipInputStream(zip.inputStream()).use { zin ->
-            var e = zin.nextEntry
-            while (e != null) {
-                val target = File(root, e.name).canonicalFile
-                val allowed = e.name.startsWith("memory/") || e.name.startsWith("knowledge/")
-                if (!e.isDirectory && allowed && target.path.startsWith(base)) {
-                    target.parentFile?.mkdirs()
-                    target.outputStream().use { zin.copyTo(it) }
+        var total = 0L
+
+        ZipInputStream(FileInputStream(zip)).use { zin ->
+            var entry = zin.nextEntry
+            while (entry != null) {
+                val name = entry.name
+                require(entry.isDirectory || isAllowedEntry(name)) { "Архив содержит недопустимый путь" }
+                if (!entry.isDirectory) {
+                    require(seen.add(name)) { "Архив содержит повторяющийся путь" }
                     count++
+                    require(count <= maxEntries) { "В архиве слишком много файлов" }
+                    val target = File(root.canonicalFile, name).canonicalFile
+                    require(target.path.startsWith(base)) { "Путь архива выходит за пределы хранилища" }
+                    val parent = target.parentFile ?: error("Некорректный путь восстановления")
+                    require(parent.mkdirs() || parent.isDirectory) { "Не удалось создать каталог восстановления" }
+                    require(parent.canonicalFile.toPath().normalize() == parent.absoluteFile.toPath().normalize()) {
+                        "Путь восстановления содержит символическую ссылку"
+                    }
+                    var copied = 0L
+                    FileOutputStream(target).use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (true) {
+                            val read = zin.read(buffer)
+                            if (read < 0) break
+                            copied += read
+                            total += read
+                            require(copied <= maxEntryBytes) { "Файл в архиве слишком большой" }
+                            require(total <= maxTotalBytes) { "Распакованный архив слишком большой" }
+                            output.write(buffer, 0, read)
+                        }
+                    }
                 }
-                e = zin.nextEntry
+                zin.closeEntry()
+                entry = zin.nextEntry
             }
         }
         return count
+    }
+
+    private fun isAllowedEntry(name: String): Boolean {
+        if (name.isBlank() || name.startsWith('/') || '\\' in name || '\u0000' in name) return false
+        if (name.split('/').any { it.isBlank() || it == "." || it == ".." }) return false
+        return name.substringBefore('/') in BACKUP_DIRS && name.contains('/')
+    }
+
+    companion object {
+        private val BACKUP_DIRS = setOf("memory", "knowledge")
+        private const val KEEP_BACKUPS = 5
+        const val DEFAULT_MAX_ENTRIES = 1_000
+        const val DEFAULT_MAX_TOTAL_BYTES = 100L * 1024L * 1024L
+        const val DEFAULT_MAX_ENTRY_BYTES = 10L * 1024L * 1024L
     }
 }
