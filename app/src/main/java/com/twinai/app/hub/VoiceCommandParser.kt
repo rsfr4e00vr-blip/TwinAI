@@ -18,11 +18,19 @@ internal object VoiceCommandParser {
         "сфотографируй", "сделай фото", "сделай снимок", "сделай скриншот",
         "запиши ", "отключи ", "подключи ", "перезагрузи ", "разбуди ",
         "разблокируй ", "заблокируй ", "поставь будильник", "создай напоминание",
-        "установи таймер", "отмени ", "останови "
+        "установи таймер", "отмени ", "останови ",
+        // Explicit task-to-agent language: route work requests to the multi-step planner.
+        "задача ", "поставь задачу ", "поручи ", "организуй ", "спланируй ",
+        "подготовь ", "проанализируй ", "сравни ", "рассчитай ", "составь ",
+        "изучи ", "собери информацию ", "поищи в интернете ", "найди в интернете ",
+        "проверь в интернете "
     )
     private val modalTaskPrefixes = listOf(
         "можешь ", "можешь ли ", "сможешь ", "сможешь ли ", "пожалуйста, ",
-        "пожалуйста ", "мне нужно ", "мне надо ", "надо ", "нужно "
+        "пожалуйста ", "мне нужно ", "мне надо ", "надо ", "нужно ",
+        "я хочу, чтобы ты ", "хочу, чтобы ты ", "мне нужно, чтобы ты ",
+        "мне надо, чтобы ты ", "можешь ли ты ", "сможешь ли ты ",
+        "пожалуйста, выполни ", "выполни задачу: ", "поставь задачу: "
     )
 
     fun shouldStartConversation(phrase: String): Boolean {
@@ -48,7 +56,9 @@ internal object VoiceCommandParser {
         if (normalized.contains("на телефоне ") || normalized.contains("в приложении ")) return true
         val unwrapped = modalTaskPrefixes.firstOrNull { normalized.startsWith(it) }
             ?.let { normalized.removePrefix(it).trim() } ?: return false
+        val taskBody = unwrapped.removePrefix("задача:").trimStart()
         return taskPrefixes.any { unwrapped.startsWith(it) } ||
+            taskPrefixes.any { taskBody.startsWith(it) } ||
             listOf("позвонить ", "набрать ", "написать ", "отправить ", "открыть ",
                 "запустить ", "включить ", "выключить ", "поставить ", "создать ",
                 "удалить ", "найти ", "сфотографировать ", "сделать скриншот",
