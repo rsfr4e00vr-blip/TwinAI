@@ -114,6 +114,15 @@ class HubVoiceService : Service() {
             ACTION_SCREEN_RECORDING_RESUME -> {
                 controller?.startContinuous()
             }
+            ACTION_SCREEN_RECORDING_CANCEL -> {
+                screenRecordingPending = false
+                screenRecordingAccepted = false
+                getSharedPreferences("twinai_screen_recording", MODE_PRIVATE).edit()
+                    .putBoolean("pending", false).putBoolean("accepted", false).apply()
+                getSystemService(NotificationManager::class.java).notify(
+                    NOTIFICATION_ID, notification("Запись экрана отменена.")
+                )
+            }
             ACTION_APPROVE -> {
                 TwinCore.get(this).gate.answer(true)
                 approvalRequest = null
@@ -391,6 +400,7 @@ class HubVoiceService : Service() {
         const val ACTION_APPROVE = "com.twinai.app.hub.APPROVE"
         const val ACTION_DENY = "com.twinai.app.hub.DENY"
         const val ACTION_SCREEN_RECORDING_START = "com.twinai.app.hub.START_SCREEN_RECORDING"
+        const val ACTION_SCREEN_RECORDING_CANCEL = "com.twinai.app.hub.CANCEL_SCREEN_RECORDING"
         const val ACTION_SCREEN_RECORDING_RESUME = "com.twinai.app.hub.RESUME_AFTER_SCREEN_RECORDING"
         private const val CHANNEL_ID = "twinai_voice"
         private const val NOTIFICATION_ID = 7312
