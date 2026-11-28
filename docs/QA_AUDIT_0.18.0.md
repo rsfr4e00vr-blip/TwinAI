@@ -68,6 +68,12 @@ Pull request: #27
 - Ограничения: 20 000 последних записей, 100 000 символов на сообщение, 32 МБ на архив; выдача recent/search ограничена.
 - Добавлены 4 JVM regression tests: CRUD/search, сохранение повреждённого файла, отказ на oversized archive и clamping лимитов результатов.
 
+### KnowledgeBase: защита файлов базы знаний
+- Каталог базы знаний и каждый целевой путь проверяются через canonical path; символьные ссылки за пределы каталога отклоняются.
+- Лимиты: 500 файлов, 2 МБ на файл, 50 МБ суммарно; поиск ограничивает размер одного читаемого файла и общий объём сканирования.
+- Сохранение выполняется через временный файл и атомарное перемещение. Слишком длинный текст теперь отклоняется, а не молча обрезается.
+- Добавлены 5 JVM regression tests на CRUD/search, traversal, лимит длины, количество файлов и symlink-каталог.
+
 ### AgentRunner: лимиты ответа и время выполнения
 - Ограничен размер ответа модели: 64 КБ; размер аргументов одного инструмента — 24 КБ; длина имени инструмента — 80 символов.
 - Для инструментов установлен deadline по умолчанию 45 секунд (настраиваемый внутри runner, с жёстким диапазоном 100 мс–180 секунд). Тайм-аут отмечает шаг как неудачный, поэтому последующий текст модели не может скрыть сбой.
@@ -139,6 +145,7 @@ GitHub Actions API показывает для обоих jobs `runner_id = 0`, 
 - Проверка содержимого файлов и логики выполнена статически через исходники GitHub; фактический запуск тестов не подтверждён.
 - Unit tests не запускались: runner отсутствует.
 - APK не собран и не приложен.
+- Добавлен workflow `.github/workflows/source-package.yml`, который создаёт проверяемый `TwinAI_VIP.zip` и публикует его как GitHub Actions artifact; пока runner не назначается, ZIP artifact не создан.
 - Реальное устройство не подключено и не проверено.
 - Слияние в main не выполнялось.
 
@@ -146,7 +153,7 @@ GitHub Actions API показывает для обоих jobs `runner_id = 0`, 
 
 
 ## CI status — 2026-11-28 latest retry
-- VIP source package run: `46192440391` — failed before any step; no ZIP artifact.
-- Android APK run: `46192440297` — failed before any step; no APK artifact.
-- Emulator smoke run: `46192440350` — failed before any step; no test artifact.
+- VIP source package run: `46192867938` — failed before any step; no ZIP artifact.
+- Android APK run: `46192867952` — failed before any step; no APK artifact.
+- Emulator smoke run: `46192867944` — failed before any step; no test artifact.
 - All three were retried (attempt 2) and failed again within seconds with no runner steps. This does not indicate a Kotlin/Gradle compile error; the runner did not execute checkout or build commands.
