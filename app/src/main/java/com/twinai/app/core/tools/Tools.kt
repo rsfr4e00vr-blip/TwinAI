@@ -194,6 +194,7 @@ class WebFetchTool : AgentTool {
                     connection.useCaches = false
                     connection.setRequestProperty("User-Agent", "TwinAI/0.18")
                     connection.setRequestProperty("Accept", "text/html,text/plain,application/json,application/xhtml+xml")
+                    connection.setRequestProperty("Accept-Encoding", "identity")
                     val status = connection.responseCode
                     if (status in 300..399) {
                         if (redirectCount >= 5) return ToolResult(false, "Слишком много перенаправлений")
