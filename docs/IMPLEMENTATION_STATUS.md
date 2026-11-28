@@ -133,3 +133,12 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Warehouse foreground service checks the local HTTP server every 15 seconds and attempts restart after unexpected socket closure. Explicit owner Stop disables the watchdog; Android/OEM policies can still stop services.
 - Parser tests and agent JSON recovery tests added. Full Android CI and target-device microphone, voice, Accessibility, and two-phone tests remain release gates.
 - Android versionCode 24 / versionName 0.17.3-voice-control.
+
+
+## Voice-triggered screen recording — draft implementation
+- Added a two-stage voice flow: a screen-recording command asks for spoken yes/no confirmation; `да` arms a notification action.
+- The notification action opens Android's MediaProjection system consent UI. Recording is not started invisibly from the background.
+- Added a foreground MediaProjection + microphone service that writes MP4 video to the app-specific Movies/TwinAI directory and provides a stop action.
+- The wake-word listener is paused before the recording service opens the microphone and is asked to resume after recording stops.
+- The first implementation captures microphone/ambient audio only; internal playback audio from other apps is not yet captured.
+- Unit/parser test added. Android CI has not yet reported a result for PR #25, and physical OPPO/Android device testing is still required. Do not treat this feature as verified until both checks pass.
