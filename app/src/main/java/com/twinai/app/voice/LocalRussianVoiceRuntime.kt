@@ -62,6 +62,22 @@ class LocalRussianVoiceRuntime(
         onState("Локальное голосовое управление остановлено")
     }
 
+    /** Stop capture and wait until AudioRecord has actually been released before another
+     * microphone client (the screen recorder) starts. */
+    fun stopAndWait(timeoutMs: Long = 2_500L): Boolean {
+        stop()
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (recorder != null && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(20L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        return recorder == null
+    }
+
     /** Permanently release the worker when the owning Android service is destroyed. */
     fun destroy() {
         stop()
