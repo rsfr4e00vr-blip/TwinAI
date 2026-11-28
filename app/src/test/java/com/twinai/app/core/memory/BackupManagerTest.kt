@@ -1,0 +1,102 @@
+package com.twinai.app.core.memory
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class BackupManagerTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    @Test
+    fun createsAndRestoresMemoryAndKnowledgeFiles() {
+        val root = temporary.newFolder("warehouse")
+        val memory = File(root, "memory/notes.json").apply {
+            parentFile!!.mkdirs()
+            writeText("memory-data")
+        }
+        val knowledge = File(root, "knowledge/readme.md").apply {
+            parentFile!!.mkdirs()
+            writeText("knowledge-data")
+        }
+        val manager = BackupManager(root)
+
+        val archive = manager.create()
+        memory.delete()
+        knowledge.delete()
+
+        assertEquals(2, manager.restoreLatest())
+        assertEquals("memory-data", memory.readText())
+        assertEquals("knowledge-data", knowledge.readText())
+        assertTrue(archive.isFile)
+    }
+
+    @Test
+    fun rejectsZipSlipEntryAndDoesNotWriteOutsideRoot() {
+        val root = temporary.newFolder("zip-slip-root")
+        val outside = File(root.parentFile, "escaped-backup.txt")
+        val backups = File(root, "backups").apply { mkdirs() }
+        writeZip(File(backups, "backup-malicious.zip"), "../escaped-backup.txt" to "owned")
+        val manager = BackupManager(root)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.restoreLatest()
+        }
+        assertFalse(outside.exists())
+    }
+
+    @Test
+    fun enforcesMaximumEntryCountDuringRestore() {
+        val root = temporary.newFolder("entry-limit")
+        val backups = File(root, "backups").apply { mkdirs() }
+        writeZip(File(backups, "backup-many.zip"),
+            "memory/one.txt" to "1",
+            "knowledge/two.txt" to "2")
+        val manager = BackupManager(root, maxEntries = 1, maxTotalBytes = 100, maxEntryBytes = 100)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.restoreLatest()
+        }
+    }
+
+    @Test
+    fun enforcesExpandedSizeDuringRestore() {
+        val root = temporary.newFolder("expanded-limit")
+        val backups = File(root, "backups").apply { mkdirs() }
+        writeZip(File(backups, "backup-large.zip"), "memory/large.txt" to "x".repeat(200))
+        val manager = BackupManager(root, maxEntries = 10, maxTotalBytes = 100, maxEntryBytes = 50)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.restoreLatest()
+        }
+        assertFalse(File(root, "memory/large.txt").exists())
+    }
+
+    @Test
+    fun rejectsOversizedFileBeforeCreatingBackup() {
+        val root = temporary.newFolder("source-limit")
+        File(root, "memory").mkdirs()
+        File(root, "memory/large.bin").writeText("x".repeat(100))
+        val manager = BackupManager(root, maxEntries = 10, maxTotalBytes = 100, maxEntryBytes = 10)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.create()
+        }
+        assertTrue(File(root, "backups").listFiles().orEmpty().none { it.extension == "zip" })
+    }
+
+    private fun writeZip(file: File, vararg entries: Pair<String, String>) {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            entries.forEach { (name, text) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }
+    }
+}
