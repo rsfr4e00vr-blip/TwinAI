@@ -1,6 +1,8 @@
 package com.twinai.app.hub
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.widget.Toast
@@ -12,6 +14,16 @@ import androidx.activity.result.contract.ActivityResultContracts
  * Android displays its own MediaProjection consent UI for every recording session.
  */
 class ScreenCapturePermissionActivity : ComponentActivity() {
+    private val audioPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) requestScreenCapture()
+        else {
+            Toast.makeText(this, "Для записи звука разреши TwinAI доступ к микрофону.", Toast.LENGTH_LONG).show()
+            finish()
+        }
+    }
+
     private val captureRequest = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -30,11 +42,14 @@ class ScreenCapturePermissionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Сначала разреши TwinAI доступ к микрофону.", Toast.LENGTH_LONG).show()
-            finish()
-            return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            requestScreenCapture()
         }
+    }
+
+    private fun requestScreenCapture() {
         val manager = getSystemService(MediaProjectionManager::class.java)
         captureRequest.launch(manager.createScreenCaptureIntent())
     }
