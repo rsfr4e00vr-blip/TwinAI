@@ -194,15 +194,32 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
             val i = line.indexOf(':')
             if (i > 0) headers[line.substring(0, i).lowercase()] = line.substring(i + 1).trim()
         }
-        val len = headers["content-length"]?.toIntOrNull() ?: 0
+        val isPairingRequest = method == "POST" && path == MasterServiceContract.PAIRING_ROUTE
+        // Authenticate ordinary requests before accepting their bodies. This prevents
+        // unauthenticated LAN peers from making the server buffer up to 1 MB per socket.
+        if (!isPairingRequest && !authorized(headers)) {
+            return respond(out, 401, JSONObject().put("error", "unauthorized"))
+        }
+        if (headers.containsKey("transfer-encoding")) {
+            return respond(out, 400, JSONObject().put("error", "transfer-encoding is not supported"))
+        }
+        val rawLength = headers["content-length"]
+        val len = when {
+            rawLength == null -> 0
+            rawLength.toIntOrNull() == null -> return respond(out, 400, JSONObject().put("error", "invalid content-length"))
+            else -> rawLength.toInt()
+        }
         if (len < 0 || len > 1_000_000) return respond(out, 413, JSONObject().put("error", "too large"))
         val buf = ByteArray(len)
         var off = 0
         while (off < len) { val n = input.read(buf, off, len - off); if (n < 0) return; off += n }
-        val body = runCatching { JSONObject(String(buf, Charsets.UTF_8).ifBlank { "{}" }) }.getOrElse { JSONObject() }
+        val body = try {
+            JSONObject(String(buf, Charsets.UTF_8).ifBlank { "{}" })
+        } catch (_: Exception) {
+            return respond(out, 400, JSONObject().put("error", "invalid JSON body"))
+        }
 
-        if (method == "POST" && path == MasterServiceContract.PAIRING_ROUTE) return pair(out, body)
-        if (!authorized(headers)) return respond(out, 401, JSONObject().put("error", "unauthorized"))
+        if (isPairingRequest) return pair(out, body)
 
         sock.soTimeout = 0
         when {
