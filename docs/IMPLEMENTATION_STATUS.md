@@ -160,3 +160,9 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Archive writes use a unique staging file and atomic replacement, with a compatibility fallback when atomic moves are unavailable.
 - Added explicit bounds: 20,000 records, 100,000 characters per message, 32 MB serialized archive, 1,000 recent results and 100 search results.
 - Four JVM regression tests added. Execution remains pending until a GitHub Actions runner is assigned.
+
+## Local JSON memory hardening (unreleased)
+- Added `BoundedJsonFile` for size/format-checked reads and staged atomic writes.
+- `LocalMemoryStore` is capped at 500 notes / 8 MB; `SkillLibrary` at 300 skills / 16 MB; `UserProfile` at 150 facts / 1 MB. Per-entry text limits are enforced.
+- Corrupt JSON is no longer silently replaced by empty data. Six regression tests cover CRUD/import/merge, limits and preservation of damaged originals.
+- Tests remain unexecuted until GitHub Actions assigns a runner.
