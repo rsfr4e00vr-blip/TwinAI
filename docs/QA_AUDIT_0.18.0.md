@@ -11,7 +11,7 @@ Pull request: #27
 
 Проверены основные части репозитория: Compose UI, AgentRunner и ApprovalGate, реестр инструментов, файловые операции, память и навыки, локальный llama.cpp runtime, голосовой сервис, Accessibility bridge, запись экрана, Master/Client транспорт, Cloudflare relay, Android manifest, unit/instrumentation tests и GitHub Actions.
 
-В PR #27 относительно main — 67 коммитов и 21 изменённый файл. Эта цифра относится к ветке PR целиком, а не только к последнему hardening-пакету.
+В PR #27 относительно main — 21 изменённый файл; ветка также включает историю предыдущих этапов разработки. Эта цифра относится к ветке PR целиком, а не только к последнему hardening-пакету.
 
 ## 2. Что усилено в этом обновлении
 
