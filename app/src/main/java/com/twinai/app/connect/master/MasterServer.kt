@@ -192,7 +192,12 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
                 return respond(out, 413, JSONObject().put("error", "too many request headers"))
             }
             val i = line.indexOf(':')
-            if (i > 0) headers[line.substring(0, i).lowercase()] = line.substring(i + 1).trim()
+            if (i <= 0) return respond(out, 400, JSONObject().put("error", "malformed header"))
+            val name = line.substring(0, i).trim().lowercase()
+            if (name.isBlank() || headers.containsKey(name)) {
+                return respond(out, 400, JSONObject().put("error", "duplicate or empty header"))
+            }
+            headers[name] = line.substring(i + 1).trim()
         }
         val isPairingRequest = method == "POST" && path == MasterServiceContract.PAIRING_ROUTE
         // Authenticate ordinary requests before accepting their bodies. This prevents
