@@ -82,11 +82,11 @@ DNS-rebinding окно между предварительной проверк�
 
 ## 4. Автоматическая проверка — блокер инфраструктуры
 
-Последние GitHub Actions runs, проверенные до последнего ApprovalGate-коммита (последние новые workflow запуски ещё ожидают проверки), для PR #27:
-- Android APK build: run `46190790211`
-- Emulator smoke test: run `46190790260`
+Последние GitHub Actions runs для PR #27 на текущем source-коммите:
+- Android APK build: run `46190936170`
+- Emulator smoke test: run `46190936158`
 
-GitHub Actions API показывает для обоих jobs `runner_id = 0`, пустое `runner_name` и `steps = 0`. Checkout, Gradle, Kotlin, CMake и unit/instrumentation tests не запускались. Это инфраструктурный блокер назначения runner, а не доказательство ошибки Kotlin/NDK. Для диагностики нужен назначенный GitHub-hosted runner либо self-hosted runner с Android SDK/NDK.
+Оба завершились с `failure`; GitHub Actions API показывает `runner_id = 0`, пустое `runner_name` и `steps = 0`. Checkout, Gradle, Kotlin, CMake и unit/instrumentation tests не запускались. Это инфраструктурный блокер назначения runner, а не доказательство ошибки Kotlin/NDK. Для диагностики нужен назначенный GitHub-hosted runner либо self-hosted runner с Android SDK/NDK.
 
 ## 5. Проверки, которые должны пройти до выпуска
 
