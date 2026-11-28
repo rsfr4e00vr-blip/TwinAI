@@ -1,7 +1,7 @@
 ## 0.18.0 hardening candidate — source update, release not verified
 - Added public-web URL checks for the agent fetch tool, including DNS resolution checks, redirect revalidation, response MIME allowlisting, bounded reads and connection cleanup.
 - Bounded file reads (1 MB), training imports (100 KB), ZIP export (1000 files / 100 MB) and Warehouse HTTP server client concurrency.
-- Added regression tests for URL safety, path traversal, symlink escape, oversized files/archives and ZIP integrity.
+- Added 12 regression tests for URL safety, path traversal, symlink escape, oversized files/archives and ZIP integrity.
 - Added comprehensive QA audit and explicit CI/device release gates in `docs/QA_AUDIT_0.18.0.md`.
 - Current PR #27 GitHub Actions jobs are failing before any step: GitHub API reports runner_id=0 and steps=[]. No Gradle/Kotlin/CMake task has executed. APK build and tests remain unverified; no versionCode bump or release claim.
 - Known residual risks: local Master/Client HTTP is unencrypted; URL DNS checks have a rebinding race because HttpURLConnection resolves the host again; Full Access bypasses the app's own approval gate when explicitly enabled; Android platform restrictions remain.
