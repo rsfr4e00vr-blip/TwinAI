@@ -136,7 +136,7 @@ ${tools.descriptions().joinToString("\n")}
                         }
                         taskContext.ensureActive()
                         onEvent("→ ${tool.name} ${action.args.take(120)}")
-                        val allowed = !AgentSafety.requiresApproval(tool) || gate.request(tool.name, action.args)
+                        val allowed = !AgentSafety.requiresApproval(tool) || gate.requestCancellable(tool.name, action.args)
                         taskContext.ensureActive()
                         val effectiveTimeoutMs = toolTimeoutMs.coerceIn(100L, 180_000L)
                         val result = if (!allowed) {
