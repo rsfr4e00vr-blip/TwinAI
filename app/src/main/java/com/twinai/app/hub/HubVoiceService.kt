@@ -33,8 +33,16 @@ class HubVoiceService : Service() {
         super.onCreate()
         createChannel()
         val recordingPrefs = getSharedPreferences("twinai_screen_recording", MODE_PRIVATE)
-        screenRecordingPending = recordingPrefs.getBoolean("pending", false)
-        screenRecordingAccepted = recordingPrefs.getBoolean("accepted", false)
+        val now = System.currentTimeMillis()
+        val pendingAge = now - recordingPrefs.getLong("pending_at", 0L)
+        val acceptedAge = now - recordingPrefs.getLong("accepted_at", 0L)
+        screenRecordingPending = recordingPrefs.getBoolean("pending", false) &&
+            pendingAge in 0..if (recordingPrefs.getBoolean("accepted", false)) 120_000L else 30_000L
+        screenRecordingAccepted = screenRecordingPending &&
+            recordingPrefs.getBoolean("accepted", false) && acceptedAge in 0..120_000L
+        if (!screenRecordingPending) {
+            recordingPrefs.edit().putBoolean("pending", false).putBoolean("accepted", false).apply()
+        }
         startInForeground()
         TwinCore.get(this).gate.addPendingListener(approvalListener)
         getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
@@ -163,12 +171,21 @@ class HubVoiceService : Service() {
      */
     private fun handleScreenRecordingVoiceCommand(normalized: String): String? {
         val prefs = getSharedPreferences("twinai_screen_recording", MODE_PRIVATE)
-        val yes = normalized in setOf("да", "ага", "подтверждаю", "разрешаю", "включай", "начинай")
-        val no = normalized in setOf("нет", "не надо", "отмена", "отмени", "не включай")
+        val pendingAge = System.currentTimeMillis() - prefs.getLong("pending_at", 0L)
+        val pendingLimit = if (screenRecordingAccepted) 120_000L else 30_000L
+        if (screenRecordingPending && pendingAge !in 0..pendingLimit) {
+            screenRecordingPending = false
+            screenRecordingAccepted = false
+            prefs.edit().putBoolean("pending", false).putBoolean("accepted", false).apply()
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification("Запрос записи истёк. Скажи команду ещё раз."))
+            return "Время подтверждения истекло. Если нужна запись, попроси меня включить её ещё раз."
+        }
+        val yes = normalized.trimEnd('.', ',', '!', '?') in setOf("да", "ага", "подтверждаю", "разрешаю", "включай", "начинай")
+        val no = normalized.trimEnd('.', ',', '!', '?') in setOf("нет", "не надо", "отмена", "отмени", "не включай")
         if (screenRecordingPending) {
             if (yes) {
                 screenRecordingAccepted = true
-                prefs.edit().putBoolean("accepted", true).apply()
+                prefs.edit().putBoolean("accepted", true).putLong("accepted_at", System.currentTimeMillis()).apply()
                 getSystemService(NotificationManager::class.java).notify(
                     NOTIFICATION_ID,
                     notification("Подтверждено. Нажми «Разрешить запись» в уведомлении — Android запросит доступ к экрану.")
@@ -191,7 +208,8 @@ class HubVoiceService : Service() {
         if (!startRequest) return null
         screenRecordingPending = true
         screenRecordingAccepted = false
-        prefs.edit().putBoolean("pending", true).putBoolean("accepted", false).apply()
+        prefs.edit().putBoolean("pending", true).putBoolean("accepted", false)
+            .putLong("pending_at", System.currentTimeMillis()).putLong("accepted_at", 0L).apply()
         getSystemService(NotificationManager::class.java).notify(
             NOTIFICATION_ID,
             notification("Ожидаю голосовое подтверждение записи экрана.")
