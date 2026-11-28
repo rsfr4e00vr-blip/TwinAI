@@ -117,8 +117,8 @@ class VoiceCommandParserTest {
             "Поищи в интернете свежие новости",
             "Хочу, чтобы ты открыл Telegram и нашёл сообщение",
             "Мне нужно, чтобы ты создал заметку",
-            "Хочу, чтобы ты открыл Telegram",
-            "Мне нужно, чтобы ты создал заметку"
+            "Я хочу, чтобы ты подготовила план",
+            "Мне надо, чтобы ты проверила настройки"
         ).forEach { phrase ->
             assertTrue("Expected agent task for: $phrase", VoiceCommandParser.isAgentTask(phrase))
         }
