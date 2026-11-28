@@ -30,9 +30,12 @@ The voice router sends clear work requests to the multi-step agent instead of tr
 
 - “Твин, задача: найди в интернете актуальные цены на SSD и сравни варианты”.
 - “Твин, спланируй поездку на выходные и составь список дел”.
+- “Твин, найди в интернете официальные требования и сравни источники”.
 - “Твин, проанализируй документ и сохрани краткий вывод в заметку”.
 - “Твин, открой Telegram и найди последнее сообщение от …”.
 - “Твин, хочу, чтобы ты проверила свободное место и сообщила результат”.
+
+For web research, the agent opens a search page in the phone's browser, reads the visible results through the enabled Accessibility service, and can fetch a known URL directly. Browser search depends on network access and the page exposing readable content; it is not a dedicated search API or a guarantee that every site can be parsed.
 
 The agent plans steps, calls only registered tools, and returns a result. A request that needs a missing tool or Android permission must stop and explain what is missing; it must not claim the action succeeded. Sending messages, deleting data, purchases, publishing, and other consequential actions must remain confirmation-gated.
 
