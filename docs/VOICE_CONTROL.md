@@ -31,9 +31,12 @@ The voice router sends clear work requests to the multi-step agent instead of tr
 - “Твин, задача: найди в интернете актуальные цены на SSD и сравни варианты”.
 - “Твин, спланируй поездку на выходные и составь список дел”.
 - “Твин, найди в интернете официальные требования и сравни источники”.
+- “Твин, включи Wi‑Fi / Bluetooth / фонарик” — если переключатель доступен в быстрых настройках Android и Accessibility включён.
 - “Твин, проанализируй документ и сохрани краткий вывод в заметку”.
 - “Твин, открой Telegram и найди последнее сообщение от …”.
 - “Твин, хочу, чтобы ты проверила свободное место и сообщила результат”.
+
+For system toggles without a public Android API, the agent opens Quick Settings, reads the visible tiles, taps the matching label and reads the screen again to verify the new state. This depends on the device's UI, unlocked state and enabled Accessibility service; not every Android build exposes every tile.
 
 For web research, the agent opens a search page in the phone's browser, reads the visible results through the enabled Accessibility service, and can fetch a known URL directly. Browser search depends on network access and the page exposing readable content; it is not a dedicated search API or a guarantee that every site can be parsed.
 
