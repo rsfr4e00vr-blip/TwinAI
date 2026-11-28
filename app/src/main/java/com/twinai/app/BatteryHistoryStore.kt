@@ -8,6 +8,7 @@ class BatteryHistoryStore(context: Context) {
 
 
     fun record(snapshot: DeviceSnapshot, force: Boolean = false) {
+        if (snapshot.batteryPercent !in 0..100) return
         val now = System.currentTimeMillis()
         val last = prefs.getLong("last_record", 0L)
         // Keep records at least 15 minutes apart unless explicitly requested; also retain state changes.
@@ -26,7 +27,11 @@ class BatteryHistoryStore(context: Context) {
         .mapNotNull { row ->
             val parts = row.split(",")
             if (parts.size != 4) null else runCatching {
-                BatteryPoint(parts[0].toLong(), parts[1].toInt(), parts[2].toFloat().takeIf { it >= 0f }, parts[3] == "1")
+                val timestamp = parts[0].toLong()
+                val percent = parts[1].toInt()
+                val temperature = parts[2].toFloat().takeIf { it.isFinite() && it in 0f..100f }
+                require(timestamp > 0L && percent in 0..100)
+                BatteryPoint(timestamp, percent, temperature, parts[3] == "1")
             }.getOrNull()
         }
 }
