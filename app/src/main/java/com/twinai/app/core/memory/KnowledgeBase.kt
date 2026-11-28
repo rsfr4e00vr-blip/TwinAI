@@ -25,7 +25,8 @@ class KnowledgeBase(private val dir: File) {
     fun save(name: String, text: String): String {
         val safe = name.replace(Regex("[^\\p{L}\\p{Nd}._ -]"), "_")
             .take(80).ifBlank { "note.txt" }
-        val content = text.take(MAX_FILE_CHARS)
+        require(text.length <= MAX_FILE_CHARS) { "Текстовый файл базы знаний превышает допустимую длину" }
+        val content = text
         val bytes = content.toByteArray(Charsets.UTF_8)
         require(bytes.size <= MAX_FILE_BYTES) { "Файл базы знаний превышает допустимый размер" }
         val target = safeChild(safe)
