@@ -153,3 +153,10 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - The wake-word listener is paused before the recording service opens the microphone and is asked to resume after recording stops.
 - The first implementation captures microphone/ambient audio only; internal playback audio from other apps is not yet captured.
 - Unit/parser test added. The activity now requests microphone permission before opening the system screen-capture prompt and clears stale consent when permission is denied. The recorder explicitly declares both MediaProjection and microphone foreground-service types on Android 10+, validates that MediaRecorder actually stopped, and publishes completed files to the shared gallery on Android 10+. GitHub Actions build and emulator attempts for PR #27 report failure but expose no job steps or downloadable logs, so the cause is still unknown. Physical OPPO/Android device testing is required. Internal audio playback from other apps is not captured in this first version. Do not treat this feature as verified until CI and device checks pass.
+
+
+## Chat archive integrity hardening (unreleased)
+- `ChatArchive` no longer converts malformed JSON to an empty array; corrupt and oversized files fail closed and remain untouched.
+- Archive writes use a unique staging file and atomic replacement, with a compatibility fallback when atomic moves are unavailable.
+- Added explicit bounds: 20,000 records, 100,000 characters per message, 32 MB serialized archive, 1,000 recent results and 100 search results.
+- Four JVM regression tests added. Execution remains pending until a GitHub Actions runner is assigned.
