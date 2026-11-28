@@ -1,4 +1,5 @@
 ## 0.18.0 hardening candidate — source update, release not verified
+- Backup restore now fully preflights the archive before writing: every entry path, duplicate, symlink ancestor and expanded-size limit is checked in a read-only pass. This prevents a malformed late ZIP entry from leaving earlier files already restored; a regression test covers preservation of an existing file.
 - Added public-web URL checks for the agent fetch tool and a custom OkHttp DNS resolver that validates the exact address list used for the direct socket route; system proxies and automatic redirects are disabled, and each redirect is revalidated.
 - Expanded IPv4/IPv6 filtering, including IPv4-mapped IPv6 and documentation/transition ranges; response MIME allowlisting, bounded reads and connection cleanup remain enabled.
 - Bounded file reads (1 MB), training imports (100 KB), ZIP export (1000 files / 100 MB) and Warehouse HTTP server client concurrency. The Warehouse authenticates ordinary requests before reading request bodies and rejects duplicate/malformed headers, invalid Content-Length and unsupported Transfer-Encoding.
