@@ -5,8 +5,13 @@ import com.twinai.app.DeviceDiagnostics
 import com.twinai.app.core.agent.AgentTool
 import com.twinai.app.core.agent.ToolResult
 import com.twinai.app.core.memory.LocalMemoryStore
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.net.Proxy
+import java.net.URL
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -175,39 +180,59 @@ class SearchKnowledgeTool(private val kb: com.twinai.app.core.memory.KnowledgeBa
     }
 }
 
+/**
+ * Fetches public web pages only. DNS checks are repeated by the OkHttp resolver at the
+ * socket-routing boundary, with redirects disabled and revalidated manually.
+ */
 class WebFetchTool : AgentTool {
     override val name = "web_fetch"
     override val description = """web_fetch {"url":"https://..."} — загрузить текст публичной веб-страницы (нужно подтверждение, без доступа к локальным сетям)"""
     override val requiresApproval = true
 
+    private val httpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(PublicWebUrlPolicy.connectionDns())
+            .proxy(Proxy.NO_PROXY)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
     override suspend fun execute(input: String): ToolResult {
         val requested = args(input).optString("url")
         return runCatching {
             var current = PublicWebUrlPolicy.validate(requested)
-            repeat(6) { redirectCount ->
-                val connection = current.openConnection() as java.net.HttpURLConnection
+            var redirects = 0
+            while (true) {
+                val request = Request.Builder()
+                    .url(current.toString())
+                    .header("User-Agent", "TwinAI/0.18")
+                    .header("Accept", "text/html,text/plain,application/json,application/xhtml+xml,text/xml")
+                    .get()
+                    .build()
+                val response = httpClient.newCall(request).execute()
                 try {
-                    connection.instanceFollowRedirects = false
-                    connection.requestMethod = "GET"
-                    connection.connectTimeout = 8_000
-                    connection.readTimeout = 12_000
-                    connection.useCaches = false
-                    connection.setRequestProperty("User-Agent", "TwinAI/0.18")
-                    connection.setRequestProperty("Accept", "text/html,text/plain,application/json,application/xhtml+xml")
-                    connection.setRequestProperty("Accept-Encoding", "identity")
-                    val status = connection.responseCode
-                    if (status in 300..399) {
-                        if (redirectCount >= 5) return ToolResult(false, "Слишком много перенаправлений")
-                        val location = connection.getHeaderField("Location") ?: return ToolResult(false, "Сервер вернул перенаправление без адреса")
-                        current = PublicWebUrlPolicy.validate(java.net.URL(current, location).toString())
-                        return@repeat
+                    if (response.code in 300..399) {
+                        if (redirects >= 5) return ToolResult(false, "Слишком много перенаправлений")
+                        val location = response.header("Location")
+                            ?: return ToolResult(false, "Сервер вернул перенаправление без адреса")
+                        val redirected = runCatching { URL(current, location).toString() }
+                            .getOrElse { return ToolResult(false, "Некорректный адрес перенаправления") }
+                        current = PublicWebUrlPolicy.validate(redirected)
+                        redirects++
+                        continue
                     }
-                    if (status !in 200..299) return ToolResult(false, "HTTP $status")
-                    val mime = connection.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+                    if (!response.isSuccessful) return ToolResult(false, "HTTP ${response.code}")
+                    val body = response.body ?: return ToolResult(false, "Пустой ответ сайта")
+                    val mime = body.contentType()?.let { it.toString().substringBefore(';').trim().lowercase() }.orEmpty()
                     if (mime !in setOf("text/html", "text/plain", "application/json", "application/xhtml+xml", "text/xml")) {
                         return ToolResult(false, "TwinAI не загружает этот тип содержимого: " + mime.ifBlank { "не указан" })
                     }
-                    val raw = connection.inputStream.use { stream ->
+                    val rawBytes = body.byteStream().use { stream ->
                         val out = java.io.ByteArrayOutputStream()
                         val buffer = ByteArray(8192)
                         var total = 0
@@ -217,13 +242,18 @@ class WebFetchTool : AgentTool {
                             out.write(buffer, 0, read)
                             total += read
                         }
-                        out.toByteArray().toString(Charsets.UTF_8)
+                        out.toByteArray()
                     }
+                    val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                    val raw = rawBytes.toString(charset)
                     val text = raw.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
                         .replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim().take(8000)
                     return ToolResult(true, "Загружено до 300 КБ с публичного сайта: " + text.length + " символов", text)
-                } finally { connection.disconnect() }
+                } finally {
+                    response.close()
+                }
             }
+            @Suppress("UNREACHABLE_CODE")
             ToolResult(false, "Не удалось завершить перенаправление")
         }.getOrElse { ToolResult(false, it.message ?: "Не удалось загрузить страницу") }
     }
