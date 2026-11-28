@@ -140,9 +140,9 @@ class KnowledgeBase(private val dir: File) {
     companion object {
         const val MAX_FILES = 500
         const val MAX_FILE_CHARS = 500_000
-        const val MAX_FILE_BYTES = 500_000L
+        const val MAX_FILE_BYTES = 2L * 1024L * 1024L
         const val MAX_TOTAL_BYTES = 50L * 1024L * 1024L
-        private const val MAX_SEARCH_FILE_BYTES = 600_000L
+        private const val MAX_SEARCH_FILE_BYTES = 2L * 1024L * 1024L
         private const val MAX_SEARCH_BYTES = 50L * 1024L * 1024L
         private const val MAX_SEARCH_RESULTS = 50
     }
