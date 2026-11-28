@@ -26,6 +26,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 /**
  * Screen + microphone recorder. Capture starts only with the one-session Android
@@ -95,11 +96,15 @@ class ScreenRecordingService : Service() {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        val width = (metrics.widthPixels - metrics.widthPixels % 2).coerceAtLeast(2)
-        val height = (metrics.heightPixels - metrics.heightPixels % 2).coerceAtLeast(2)
+        // Keep the encoder within common Android hardware limits while preserving screen ratio.
+        val scale = minOf(1f, 1920f / maxOf(metrics.widthPixels, metrics.heightPixels).toFloat())
+        val width = ((metrics.widthPixels * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
+        val height = ((metrics.heightPixels * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
         val density = metrics.densityDpi
 
-        val folder = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TwinAI")
+        val moviesDirectory = getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+            ?: error("Android не предоставил папку для сохранения видео")
+        val folder = File(moviesDirectory, "TwinAI")
         if (!folder.exists() && !folder.mkdirs()) error("Не удалось создать папку для видео")
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val file = File(folder, "TwinAI_screen_${stamp}.mp4")
