@@ -154,7 +154,7 @@ GitHub Actions API показывает для обоих jobs `runner_id = 0`, 
 
 
 ## CI status — 2026-11-28 latest retry
-- VIP source package run: `46193368250` — failed before any step; no ZIP artifact.
-- Android APK run: `46193368142` — failed before any step; no APK artifact.
-- Emulator smoke run: latest recorded run `46193280953` — failed before any step; no test artifact.
+- VIP source package run: `46193537368` — failed before any step; no ZIP artifact.
+- Android APK run: `46193537431` — failed before any step; no APK artifact.
+- Emulator smoke run: `46193537386` — failed before any step; no test artifact.
 - All three were retried (attempt 2) and failed again within seconds with no runner steps. This does not indicate a Kotlin/Gradle compile error; the runner did not execute checkout or build commands.
