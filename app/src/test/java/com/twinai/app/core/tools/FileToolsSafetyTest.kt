@@ -41,6 +41,31 @@ class FileToolsSafetyTest {
     }
 
     @Test
+    fun refusesArchivesOverOneHundredMegabytes() = runBlocking {
+        val root = temporary.newFolder("oversized-project")
+        val project = File(root, "project").apply { mkdirs() }
+        java.io.RandomAccessFile(File(project, "large.bin"), "rw").use { it.setLength(100L * 1024L * 1024L + 1L) }
+        val result = ZipProjectTool(Sandbox(root)).execute("""{"path":"project"}""")
+        assertFalse(result.success)
+        assertTrue(result.summary.contains("100 МБ"))
+    }
+
+    @Test
+    fun rejectsPathTraversalAndSymlinkEscape() {
+        val root = temporary.newFolder("sandbox-project")
+        val outside = temporary.newFile("outside.txt")
+        val sandbox = Sandbox(root)
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            sandbox.resolve("../outside.txt")
+        }
+        val link = File(root, "escape.txt")
+        java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath())
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            sandbox.resolve("escape.txt")
+        }
+    }
+
+    @Test
     fun createsReadableZipForSmallProject() = runBlocking {
         val root = temporary.newFolder("zip-project")
         val project = File(root, "demo").apply { mkdirs() }
