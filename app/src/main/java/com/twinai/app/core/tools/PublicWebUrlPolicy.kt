@@ -9,7 +9,7 @@ import java.net.URL
 internal object PublicWebUrlPolicy {
     private val blockedSuffixes = listOf(".localhost", ".local", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
 
-    fun validate(raw: String, resolver: (String) -> Array<InetAddress> = InetAddress::getAllByName): URL {
+    fun validate(raw: String, resolver: (String) -> Array<InetAddress> = { InetAddress.getAllByName(it) }): URL {
         require(raw.length <= 4096) { "URL слишком длинный" }
         val parsed = runCatching { URI(raw.trim()).normalize() }.getOrElse { throw IllegalArgumentException("Некорректный URL") }
         val scheme = parsed.scheme?.lowercase()
