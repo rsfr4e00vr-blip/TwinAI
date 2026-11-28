@@ -7,6 +7,7 @@
 - Replaced the Warehouse HTTP server's unbounded cached thread pool with bounded concurrency, header count/size limits and overload rejection.
 - Added a broad source audit report and an explicit CI/device release checklist.
 - BackupManager now bounds backup/restore to 1,000 ZIP entries, 100 MB total and 10 MB per file by default, rejects traversal and symlinked roots/directories, counts directory entries against limits, stages each restored file and atomically finalizes uniquely named backups.
+- Restore now performs a complete read-only preflight pass over the ZIP before replacing live files; late traversal/duplicate/path/size/read failures are rejected before any earlier entry can be applied. Added a regression test proving an existing file remains unchanged when a later ZIP entry is malicious.
 - ChatArchive now rejects malformed or oversized history without replacing it with an empty archive; writes use a temporary file and atomic replacement, with 20,000-record / 32 MB storage bounds and bounded search results.
 - LocalMemoryStore, SkillLibrary and UserProfile now use bounded fail-closed JSON persistence with atomic writes; KnowledgeBase adds canonical-path/symlink checks, file/count/storage limits, bounded search and rejects oversized text rather than silently truncating it.
 - Added regression tests for persistent memory, skills, profile and knowledge-base CRUD, corruption preservation, size/count limits and path escapes.
