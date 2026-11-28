@@ -50,7 +50,7 @@ class KnowledgeBaseTest {
     }
 
     @Test
-    fun enforcesTotalStorageAndFileCountLimits() {
+    fun enforcesFileCountLimit() {
         val dir = temporary.newFolder("storage-limits")
         val base = KnowledgeBase(dir)
         repeat(KnowledgeBase.MAX_FILES) { index ->
