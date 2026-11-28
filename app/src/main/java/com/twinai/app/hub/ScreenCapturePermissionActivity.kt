@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 
 /**
  * Must be opened by an explicit owner tap on the TwinAI notification.
@@ -18,15 +17,11 @@ class ScreenCapturePermissionActivity : ComponentActivity() {
     ) { result ->
         val data = result.data
         if (result.resultCode == RESULT_OK && data != null) {
-            startService(
-                Intent(this, HubVoiceService::class.java)
-                    .setAction(HubVoiceService.ACTION_SCREEN_RECORDING_PAUSE)
-            )
-            val service = Intent(this, ScreenRecordingService::class.java)
-                .setAction(ScreenRecordingService.ACTION_START)
+            val startRecording = Intent(this, HubVoiceService::class.java)
+                .setAction(HubVoiceService.ACTION_SCREEN_RECORDING_START)
                 .putExtra(ScreenRecordingService.EXTRA_RESULT_CODE, result.resultCode)
                 .putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, data)
-            ContextCompat.startForegroundService(this, service)
+            startService(startRecording)
         } else {
             Toast.makeText(this, "TwinAI: разрешение на запись экрана не предоставлено.", Toast.LENGTH_LONG).show()
         }
