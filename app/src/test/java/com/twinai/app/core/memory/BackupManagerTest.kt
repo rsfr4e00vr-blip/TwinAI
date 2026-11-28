@@ -51,6 +51,28 @@ class BackupManagerTest {
     }
 
     @Test
+    fun validatesEntireArchiveBeforeReplacingAnyExistingFile() {
+        val root = temporary.newFolder("preflight-restore")
+        val existing = File(root, "memory/keep.txt").apply {
+            parentFile!!.mkdirs()
+            writeText("original")
+        }
+        val backups = File(root, "backups").apply { mkdirs() }
+        writeZip(
+            File(backups, "backup-late-malformed.zip"),
+            "memory/keep.txt" to "replacement",
+            "memory/../escaped.txt" to "must-not-write"
+        )
+        val manager = BackupManager(root)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.restoreLatest()
+        }
+        assertEquals("original", existing.readText())
+        assertFalse(File(root, "escaped.txt").exists())
+    }
+
+    @Test
     fun enforcesMaximumEntryCountDuringRestore() {
         val root = temporary.newFolder("entry-limit")
         val backups = File(root, "backups").apply { mkdirs() }
