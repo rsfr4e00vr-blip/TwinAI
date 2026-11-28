@@ -16,7 +16,7 @@ class KnowledgeBase(private val dir: File) {
 
     init {
         check(dir.isDirectory || dir.mkdirs()) { "Не удалось создать каталог базы знаний" }
-        check(dir.canonicalFile == dir.absoluteFile.normalize()) {
+        check(dir.canonicalFile.toPath().normalize() == dir.absoluteFile.toPath().normalize()) {
             "Каталог базы знаний не должен быть символической ссылкой"
         }
     }
@@ -124,7 +124,7 @@ class KnowledgeBase(private val dir: File) {
         val target = File(dir, name)
         val canonical = target.canonicalFile
         require(canonical.parentFile == dir.canonicalFile) { "Путь выходит за пределы базы знаний" }
-        require(target.absoluteFile.normalize() == canonical) {
+        require(target.absoluteFile.toPath().normalize() == canonical.toPath().normalize()) {
             "Символические ссылки в базе знаний запрещены"
         }
         return target
@@ -133,7 +133,7 @@ class KnowledgeBase(private val dir: File) {
     private fun directFiles(): List<File> = dir.listFiles().orEmpty()
         .filter { file ->
             if (!file.isFile) return@filter false
-            runCatching { safeChild(file.name) == file }.getOrDefault(false)
+            runCatching { safeChild(file.name).canonicalFile == file.canonicalFile }.getOrDefault(false)
         }
         .sortedBy { it.name }
 
