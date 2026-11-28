@@ -1,10 +1,10 @@
 package com.twinai.app.hub
 
-import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 
@@ -12,7 +12,7 @@ import androidx.core.content.ContextCompat
  * Must be opened by an explicit owner tap on the TwinAI notification.
  * Android displays its own MediaProjection consent UI for every recording session.
  */
-class ScreenCapturePermissionActivity : Activity() {
+class ScreenCapturePermissionActivity : ComponentActivity() {
     private val captureRequest = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
