@@ -138,10 +138,11 @@ ${tools.descriptions().joinToString("\n")}
                         onEvent("→ ${tool.name} ${action.args.take(120)}")
                         val allowed = !AgentSafety.requiresApproval(tool) || gate.request(tool.name, action.args)
                         taskContext.ensureActive()
+                        val effectiveTimeoutMs = toolTimeoutMs.coerceIn(100L, 180_000L)
                         val result = if (!allowed) {
                             ToolResult(false, "Пользователь отклонил действие.")
                         } else {
-                            withTimeoutOrNull(toolTimeoutMs.coerceIn(1_000L, 180_000L)) {
+                            withTimeoutOrNull(effectiveTimeoutMs) {
                                 try {
                                     tool.execute(action.args)
                                 } catch (cancelled: CancellationException) {
@@ -149,7 +150,7 @@ ${tools.descriptions().joinToString("\n")}
                                 } catch (error: Exception) {
                                     ToolResult(false, "Сбой: ${error.message ?: error.javaClass.simpleName}")
                                 }
-                            } ?: ToolResult(false, "Инструмент не завершился за ${toolTimeoutMs.coerceIn(1_000L, 180_000L) / 1000} с. Шаг остановлен.")
+                            } ?: ToolResult(false, "Инструмент не завершился за ${effectiveTimeoutMs} мс. Шаг остановлен.")
                         }
                         taskContext.ensureActive()
                         steps += AgentStep(stepId, tool.name, toolName = tool.name,
