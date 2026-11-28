@@ -17,9 +17,17 @@ class BackupManager(
     private val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
     private val maxEntryBytes: Long = DEFAULT_MAX_ENTRY_BYTES
 ) {
-    private val dir = File(root, "backups").apply { mkdirs() }
+    private val dir = File(root, "backups")
 
     init {
+        check(root.isDirectory || root.mkdirs()) { "Не удалось создать хранилище резервных копий" }
+        check(root.canonicalFile.toPath().normalize() == root.absoluteFile.toPath().normalize()) {
+            "Корневой каталог резервных копий не должен быть символической ссылкой"
+        }
+        check(dir.isDirectory || dir.mkdirs()) { "Не удалось создать каталог резервных копий" }
+        check(dir.canonicalFile.toPath().normalize() == dir.absoluteFile.toPath().normalize()) {
+            "Каталог резервных копий не должен быть символической ссылкой"
+        }
         require(maxEntries in 1..10_000)
         require(maxTotalBytes in 1..1_073_741_824L)
         require(maxEntryBytes in 1..maxTotalBytes)
@@ -29,8 +37,9 @@ class BackupManager(
     fun create(): File {
         check(dir.isDirectory || dir.mkdirs()) { "Не удалось создать папку резервных копий" }
         val stamp = System.currentTimeMillis()
-        val out = File(dir, "backup-$stamp.zip")
-        val tmp = File(dir, ".backup-$stamp.tmp")
+        val nonce = UUID.randomUUID().toString()
+        val out = File(dir, "backup-$stamp-$nonce.zip")
+        val tmp = File(dir, ".backup-$stamp-$nonce.tmp")
         var entries = 0
         var total = 0L
         try {
@@ -75,7 +84,11 @@ class BackupManager(
                 }
             }
             check(tmp.length() <= maxTotalBytes) { "Архив превысил допустимый размер" }
-            check(tmp.renameTo(out)) { "Не удалось завершить резервную копию" }
+            try {
+                Files.move(tmp.toPath(), out.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), out.toPath())
+            }
         } catch (error: Exception) {
             tmp.delete()
             out.delete()
@@ -102,17 +115,22 @@ class BackupManager(
         val base = root.canonicalFile.path + File.separator
         val seen = HashSet<String>()
         var count = 0
+        var entryCount = 0
         var total = 0L
 
         ZipInputStream(FileInputStream(zip)).use { zin ->
             var entry = zin.nextEntry
             while (entry != null) {
                 val name = entry.name
-                require(entry.isDirectory || isAllowedEntry(name)) { "Архив содержит недопустимый путь" }
+                val normalizedName = if (entry.isDirectory) name.removeSuffix("/") else name
+                val allowed = isAllowedEntry(normalizedName) ||
+                    (entry.isDirectory && normalizedName in BACKUP_DIRS)
+                require(allowed) { "Архив содержит недопустимый путь" }
+                require(seen.add(normalizedName)) { "Архив содержит повторяющийся путь" }
+                entryCount++
+                require(entryCount <= maxEntries) { "В архиве слишком много элементов" }
                 if (!entry.isDirectory) {
-                    require(seen.add(name)) { "Архив содержит повторяющийся путь" }
                     count++
-                    require(count <= maxEntries) { "В архиве слишком много файлов" }
                     val target = File(root.canonicalFile, name).canonicalFile
                     require(target.path.startsWith(base)) { "Путь архива выходит за пределы хранилища" }
                     val parent = target.parentFile ?: error("Некорректный путь восстановления")
