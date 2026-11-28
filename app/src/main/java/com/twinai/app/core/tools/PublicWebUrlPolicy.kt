@@ -7,7 +7,8 @@ import java.net.URI
 import java.net.URL
 
 internal object PublicWebUrlPolicy {
-    private val blockedSuffixes = listOf(".localhost", ".local", ".internal", ".lan", ".home", ".test", ".invalid", ".example")
+    private val blockedNames = setOf("localhost", "local", "internal", "lan", "home", "test", "invalid", "example")
+    private val blockedSuffixes = blockedNames.map { ".$it" }
 
     fun validate(raw: String, resolver: (String) -> Array<InetAddress> = { InetAddress.getAllByName(it) }): URL {
         require(raw.length <= 4096) { "URL слишком длинный" }
@@ -17,8 +18,8 @@ internal object PublicWebUrlPolicy {
         require(parsed.rawUserInfo == null) { "URL с логином или паролем запрещён" }
         require(parsed.port == -1 || parsed.port in 1..65535) { "Некорректный порт URL" }
         val suppliedHost = parsed.host?.trim('[', ']')?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("В URL не указан корректный домен")
-        val host = runCatching { IDN.toASCII(suppliedHost, IDN.USE_STD3_ASCII_RULES).lowercase() }.getOrElse { throw IllegalArgumentException("Некорректное имя домена") }
-        require(host != "localhost" && blockedSuffixes.none { host.endsWith(it) }) { "Локальные и зарезервированные домены запрещены" }
+        val host = runCatching { IDN.toASCII(suppliedHost, IDN.USE_STD3_ASCII_RULES).lowercase().trimEnd('.') }.getOrElse { throw IllegalArgumentException("Некорректное имя домена") }
+        require(host !in blockedNames && blockedSuffixes.none { host.endsWith(it) }) { "Локальные и зарезервированные домены запрещены" }
         require(!host.contains(':') && !host.matches(Regex("\\d{1,3}(?:\\.\\d{1,3}){3}"))) { "Прямые IP-адреса запрещены; укажи публичный домен" }
         val addresses = runCatching { resolver(host) }.getOrElse { throw IllegalArgumentException("Не удалось проверить домен: " + (it.message ?: "ошибка DNS")) }
         require(addresses.isNotEmpty() && addresses.all(::isPublicAddress)) { "Домен указывает на локальную, частную или зарезервированную сеть" }
