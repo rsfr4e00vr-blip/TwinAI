@@ -27,6 +27,7 @@ class KnowledgeBase(private val dir: File) {
             .take(80).ifBlank { "note.txt" }
         val content = text.take(MAX_FILE_CHARS)
         val bytes = content.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= MAX_FILE_BYTES) { "Файл базы знаний превышает допустимый размер" }
         val target = safeChild(safe)
         val files = directFiles()
         val existingBytes = files.filter { it.canonicalFile != target.canonicalFile }
