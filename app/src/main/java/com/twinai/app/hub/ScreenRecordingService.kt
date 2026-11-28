@@ -6,6 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
+import android.content.ContentValues
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
@@ -37,6 +41,8 @@ class ScreenRecordingService : Service() {
     private var recorder: MediaRecorder? = null
     private var display: VirtualDisplay? = null
     private var output: File? = null
+    private var outputUri: Uri? = null
+    private var outputDescriptor: ParcelFileDescriptor? = null
     private val stopping = AtomicBoolean(false)
     private var projectionCallback: MediaProjection.Callback? = null
 
@@ -106,20 +112,39 @@ class ScreenRecordingService : Service() {
         val height = ((metrics.heightPixels * scale).roundToInt() / 2 * 2).coerceAtLeast(2)
         val density = metrics.densityDpi
 
-        val moviesDirectory = getExternalFilesDir(Environment.DIRECTORY_MOVIES)
-            ?: error("Android не предоставил папку для сохранения видео")
-        val folder = File(moviesDirectory, "TwinAI")
-        if (!folder.exists() && !folder.mkdirs()) error("Не удалось создать папку для видео")
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val file = File(folder, "TwinAI_screen_${stamp}.mp4")
-        output = file
+        val displayName = "TwinAI_screen_${stamp}.mp4"
+        val mediaOutput: String
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/TwinAI")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                ?: error("Не удалось создать видео в галерее")
+            outputUri = uri
+            outputDescriptor = contentResolver.openFileDescriptor(uri, "w")
+                ?: error("Не удалось открыть файл видео для записи")
+            mediaOutput = "media-store"
+        } else {
+            val moviesDirectory = getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+                ?: error("Android не предоставил папку для сохранения видео")
+            val folder = File(moviesDirectory, "TwinAI")
+            if (!folder.exists() && !folder.mkdirs()) error("Не удалось создать папку для видео")
+            val file = File(folder, displayName)
+            output = file
+            mediaOutput = file.absolutePath
+        }
 
         val media = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(this) else MediaRecorder()
         recorder = media
         media.setAudioSource(MediaRecorder.AudioSource.MIC)
         media.setVideoSource(MediaRecorder.VideoSource.SURFACE)
         media.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        media.setOutputFile(file.absolutePath)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) media.setOutputFile(outputDescriptor!!.fileDescriptor)
+        else media.setOutputFile(mediaOutput)
         media.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
         media.setVideoSize(width, height)
         media.setVideoFrameRate(30)
@@ -157,10 +182,13 @@ class ScreenRecordingService : Service() {
     private fun finishRecording(message: String, userRequested: Boolean) {
         if (!stopping.compareAndSet(false, true)) return
         val file = output
+        val uri = outputUri
         val stopped = runCatching { recorder?.stop() }.isSuccess
         runCatching { recorder?.reset() }
         runCatching { recorder?.release() }
         recorder = null
+        runCatching { outputDescriptor?.close() }
+        outputDescriptor = null
         runCatching { display?.release() }
         display = null
         projection?.let { active ->
@@ -170,11 +198,21 @@ class ScreenRecordingService : Service() {
         projection = null
         projectionCallback = null
 
-        val finalMessage = when {
-            file == null -> message
-            stopped && file.isFile && file.length() > 0L ->
-                "Видео сохранено: ${file.absolutePath}"
-            else -> "Запись не сохранилась. Возможно, она была остановлена слишком быстро."
+        val saved = when {
+            uri != null && stopped -> runCatching {
+                val values = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+                contentResolver.update(uri, values, null, null) > 0
+            }.getOrDefault(false)
+            file != null && stopped -> file.isFile && file.length() > 0L
+            else -> false
+        }
+        val finalMessage = if (saved) {
+            if (uri != null) "Видео сохранено в галерею: Movies/TwinAI"
+            else "Видео сохранено: ${file!!.absolutePath}"
+        } else {
+            if (uri != null) runCatching { contentResolver.delete(uri, null, null) }
+            if (file != null) runCatching { file.delete() }
+            "Запись не сохранилась. Возможно, она была остановлена слишком быстро."
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
         getSystemService(NotificationManager::class.java).notify(
@@ -223,6 +261,11 @@ class ScreenRecordingService : Service() {
             stopping.set(true)
             runCatching { recorder?.stop() }
             runCatching { recorder?.release() }
+            runCatching { outputDescriptor?.close() }
+            outputDescriptor = null
+            outputUri?.let { uri -> runCatching { contentResolver.delete(uri, null, null) } }
+            outputUri = null
+            output?.let { file -> runCatching { file.delete() } }
             runCatching { display?.release() }
             runCatching { projection?.stop() }
             runCatching {
