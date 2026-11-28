@@ -78,6 +78,20 @@ class BackupManagerTest {
     }
 
     @Test
+    fun rejectsSymlinkedBackupSourceDirectory() {
+        val root = temporary.newFolder("symlink-source-root")
+        val outside = temporary.newFolder("outside-memory")
+        File(outside, "private.txt").writeText("must not be included")
+        java.nio.file.Files.createSymbolicLink(File(root, "memory").toPath(), outside.toPath())
+        val manager = BackupManager(root)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.create()
+        }
+        assertTrue(File(root, "backups").listFiles().orEmpty().none { it.extension == "zip" })
+    }
+
+    @Test
     fun rejectsOversizedFileBeforeCreatingBackup() {
         val root = temporary.newFolder("source-limit")
         File(root, "memory").mkdirs()
