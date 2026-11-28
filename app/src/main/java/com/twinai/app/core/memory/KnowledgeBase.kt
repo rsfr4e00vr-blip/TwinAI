@@ -23,6 +23,7 @@ class KnowledgeBase(private val dir: File) {
 
     @Synchronized
     fun save(name: String, text: String): String {
+        require(isPlainFileName(name)) { "Недопустимый путь файла" }
         val safe = name.replace(Regex("[^\\p{L}\\p{Nd}._ -]"), "_")
             .take(80).ifBlank { "note.txt" }
         require(text.length <= MAX_FILE_CHARS) { "Текстовый файл базы знаний превышает допустимую длину" }
@@ -67,16 +68,14 @@ class KnowledgeBase(private val dir: File) {
 
     @Synchronized
     fun read(name: String): String? {
-        val safe = name.substringAfterLast('/').substringAfterLast(92.toChar())
-        val target = runCatching { safeChild(safe) }.getOrNull() ?: return null
+        val target = runCatching { safeChild(name) }.getOrNull() ?: return null
         if (!target.isFile || target.length() > MAX_FILE_BYTES) return null
         return runCatching { target.readText(Charsets.UTF_8) }.getOrNull()
     }
 
     @Synchronized
     fun delete(name: String): Boolean {
-        val safe = name.substringAfterLast('/').substringAfterLast(92.toChar())
-        val target = runCatching { safeChild(safe) }.getOrNull() ?: return false
+        val target = runCatching { safeChild(name) }.getOrNull() ?: return false
         if (!target.isFile) return false
         return target.delete()
     }
@@ -122,7 +121,7 @@ class KnowledgeBase(private val dir: File) {
     }
 
     private fun safeChild(name: String): File {
-        require(name.isNotBlank() && name == File(name).name) { "Недопустимое имя файла" }
+        require(isPlainFileName(name)) { "Недопустимое имя файла" }
         val target = File(dir, name)
         val canonical = target.canonicalFile
         require(canonical.parentFile == dir.canonicalFile) { "Путь выходит за пределы базы знаний" }
@@ -131,6 +130,10 @@ class KnowledgeBase(private val dir: File) {
         }
         return target
     }
+
+    private fun isPlainFileName(name: String): Boolean =
+        name.isNotBlank() && name == File(name).name && '/' !in name && '\\\\' !in name &&
+            name != "." && name != ".."
 
     private fun directFiles(): List<File> = dir.listFiles().orEmpty()
         .filter { file ->
