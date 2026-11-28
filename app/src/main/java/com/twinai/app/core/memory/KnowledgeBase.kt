@@ -132,7 +132,7 @@ class KnowledgeBase(private val dir: File) {
     }
 
     private fun isPlainFileName(name: String): Boolean =
-        name.isNotBlank() && name == File(name).name && '/' !in name && '\\\\' !in name &&
+        name.isNotBlank() && name == File(name).name && '/' !in name && '\\' !in name &&
             name != "." && name != ".."
 
     private fun directFiles(): List<File> = dir.listFiles().orEmpty()
