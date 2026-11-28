@@ -15,7 +15,7 @@
 - Local note memory, SkillLibrary and UserProfile now share fail-closed bounded JSON persistence; corrupted source files are preserved, writes are staged and atomically replaced, and skills/notes/profile facts have explicit capacity limits.
 - Added six regression tests for note CRUD/search and corruption preservation, skill capacity/import idempotence, and profile merge/corruption preservation.
 - Added four ChatArchive regression tests for CRUD/search, corruption preservation, oversized-file rejection and result-limit clamping.
-- Added nine backup/restore regression tests for round-trip, Zip Slip in file/directory entries, ZIP entry-count limits, expanded-size limits, oversized source files and symlinked backup paths.
+- Added ten backup/restore regression tests for round-trip, Zip Slip in file/directory entries, ZIP entry-count limits, expanded-size limits, oversized source files, symlinked backup paths and full-archive preflight.
 - AgentRunner now limits model responses to 64 KB, tool arguments to 24 KB and tool names to 80 characters; each tool call has a 45-second default cooperative deadline, and coroutine cancellation is represented as CANCELLED rather than an ordinary tool failure; pending approval waits are interruptible and release the approval queue when cancelled.
 - No versionCode bump or release claim: latest Actions APK run 46190790211 and emulator run 46190790260 have runner_id=0 and zero steps, so Gradle/Kotlin/CMake and unit/instrumentation tests have not run.
 
