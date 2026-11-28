@@ -36,10 +36,12 @@ class HubVoiceService : Service() {
         val now = System.currentTimeMillis()
         val pendingAge = now - recordingPrefs.getLong("pending_at", 0L)
         val acceptedAge = now - recordingPrefs.getLong("accepted_at", 0L)
+        val wasAccepted = recordingPrefs.getBoolean("accepted", false)
+        val pendingLimit = if (wasAccepted) 120_000L else 30_000L
         screenRecordingPending = recordingPrefs.getBoolean("pending", false) &&
-            pendingAge in 0..if (recordingPrefs.getBoolean("accepted", false)) 120_000L else 30_000L
+            pendingAge >= 0L && pendingAge <= pendingLimit
         screenRecordingAccepted = screenRecordingPending &&
-            recordingPrefs.getBoolean("accepted", false) && acceptedAge in 0..120_000L
+            wasAccepted && acceptedAge >= 0L && acceptedAge <= 120_000L
         if (!screenRecordingPending) {
             recordingPrefs.edit().putBoolean("pending", false).putBoolean("accepted", false).apply()
         }
@@ -173,7 +175,7 @@ class HubVoiceService : Service() {
         val prefs = getSharedPreferences("twinai_screen_recording", MODE_PRIVATE)
         val pendingAge = System.currentTimeMillis() - prefs.getLong("pending_at", 0L)
         val pendingLimit = if (screenRecordingAccepted) 120_000L else 30_000L
-        if (screenRecordingPending && pendingAge !in 0..pendingLimit) {
+        if (screenRecordingPending && (pendingAge < 0L || pendingAge > pendingLimit)) {
             screenRecordingPending = false
             screenRecordingAccepted = false
             prefs.edit().putBoolean("pending", false).putBoolean("accepted", false).apply()
