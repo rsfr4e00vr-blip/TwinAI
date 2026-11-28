@@ -101,7 +101,7 @@ class ZipProjectTool(private val sb: Sandbox) : AgentTool {
                     zip.putNextEntry(ZipEntry(file.relativeTo(dir).path.replace(File.separatorChar, '/')))
                     file.inputStream().use { input ->
                         val buffer = ByteArray(8192)
-                        while (true) {
+                        while (redirects <= 5) {
                             val read = input.read(buffer)
                             if (read < 0) break
                             writtenBytes += read
@@ -253,7 +253,6 @@ class WebFetchTool : AgentTool {
                     response.close()
                 }
             }
-            @Suppress("UNREACHABLE_CODE")
             ToolResult(false, "Не удалось завершить перенаправление")
         }.getOrElse { ToolResult(false, it.message ?: "Не удалось загрузить страницу") }
     }
