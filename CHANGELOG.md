@@ -3,11 +3,11 @@
 - Hardened agent web fetching with HTTP(S) URL validation, public DNS address checks at the actual OkHttp socket-route resolution, disabled proxy use, manual redirect revalidation, content-type allowlisting and bounded response reads.
 - Expanded IPv4/IPv6 filtering, including IPv4-mapped IPv6, documentation and transition ranges. Added connection-time DNS regression tests for changing answers and IPv6 edge cases.
 - Bounded sandbox file reads to 1 MB, training imports to 100 KB, and ZIP exports to 1000 files / 100 MB; ZIP output is staged before finalization.
-- Added 27 new regression tests across URL/DNS safety, path traversal, symlink escape, oversized reads/archives, ZIP integrity, oversized model responses/tool arguments, tool timeouts and cancellation handling.
+- Added 28 new regression tests across URL/DNS safety, path traversal, symlink escape, oversized reads/archives, ZIP integrity, oversized model responses/tool arguments, tool timeouts and cancellation handling.
 - Replaced the Warehouse HTTP server's unbounded cached thread pool with bounded concurrency, header count/size limits and overload rejection.
 - Added a broad source audit report and an explicit CI/device release checklist.
 - BackupManager now bounds backup/restore to 1,000 entries, 100 MB total and 10 MB per file by default, rejects traversal/symlink escapes and stages each restored file before replacing the destination.
-- Added five backup/restore regression tests for round-trip, Zip Slip, entry-count limits, expanded-size limits and oversized source files.
+- Added six backup/restore regression tests for round-trip, Zip Slip, entry-count limits, expanded-size limits and oversized source files.
 - AgentRunner now limits model responses to 64 KB, tool arguments to 24 KB and tool names to 80 characters; each tool call has a 45-second default cooperative deadline, and coroutine cancellation is represented as CANCELLED rather than an ordinary tool failure; pending approval waits are interruptible and release the approval queue when cancelled.
 - No versionCode bump or release claim: latest Actions APK run 46190790211 and emulator run 46190790260 have runner_id=0 and zero steps, so Gradle/Kotlin/CMake and unit/instrumentation tests have not run.
 
