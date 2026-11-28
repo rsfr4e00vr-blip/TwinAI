@@ -42,7 +42,20 @@ class ReadFileTool(private val sb: Sandbox) : AgentTool {
     override suspend fun execute(input: String): ToolResult {
         val f = sb.resolve(args(input).optString("path"))
         if (!f.isFile) return ToolResult(false, "Файл не найден")
-        return ToolResult(true, "Прочитано ${f.length()} байт", f.readText().take(20_000))
+        val content = f.inputStream().use { stream ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (total <= 1_000_000) {
+                val read = stream.read(buffer, 0, minOf(buffer.size, 1_000_001 - total))
+                if (read < 0) break
+                out.write(buffer, 0, read)
+                total += read
+            }
+            if (total > 1_000_000) return ToolResult(false, "Файл больше 1 МБ. Для больших файлов используй импорт документа в базу знаний.")
+            out.toByteArray().toString(Charsets.UTF_8)
+        }
+        return ToolResult(true, "Прочитано не более 1 МБ (1 символов)", content)
     }
 }
 
@@ -70,16 +83,30 @@ class ZipProjectTool(private val sb: Sandbox) : AgentTool {
         if (!dir.isDirectory || dir == sb.root) return ToolResult(false, "Укажите подпапку проекта")
         val out = sb.resolve("_exports/${dir.name}.zip")
         out.parentFile?.mkdirs()
+        val files = dir.walkTopDown().filter { it.isFile }.take(1001).toList()
+        if (files.size > 1000) return ToolResult(false, "В архиве допускается не более 1000 файлов")
+        val totalBytes = files.sumOf { it.length() }
+        if (totalBytes > 100L * 1024L * 1024L) return ToolResult(false, "Размер исходных файлов превышает лимит архива 100 МБ")
         var count = 0
         ZipOutputStream(out.outputStream()).use { zip ->
-            dir.walkTopDown().filter { it.isFile }.forEach { file ->
+            files.forEach { file ->
                 zip.putNextEntry(ZipEntry(file.relativeTo(dir).path.replace(File.separatorChar, '/')))
-                file.inputStream().use { it.copyTo(zip) }
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(8192)
+                    var copied = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        copied += read
+                        if (copied > file.length() + 1L) error("Файл изменился во время архивации")
+                        zip.write(buffer, 0, read)
+                    }
+                }
                 zip.closeEntry()
                 count++
             }
         }
-        return ToolResult(true, "Создан _exports/${dir.name}.zip, файлов: $count")
+        return ToolResult(true, "Создан _exports/${dir.name}.zip, файлов: $count, исходный размер: $totalBytes байт")
     }
 }
 
@@ -183,8 +210,8 @@ class WebFetchTool : AgentTool {
                         }
                         out.toByteArray().toString(Charsets.UTF_8)
                     }
-                    val text = raw.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\\\1>"), " ")
-                        .replace(Regex("<[^>]+>"), " ").replace(Regex("\\\\s+"), " ").trim().take(8000)
+                    val text = raw.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
+                        .replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim().take(8000)
                     return ToolResult(true, "Загружено до 300 КБ с публичного сайта: " + text.length + " символов", text)
                 } finally { connection.disconnect() }
             }
