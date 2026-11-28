@@ -2,7 +2,11 @@ package com.twinai.app.core.agent
 
 import com.twinai.app.core.ai.ChatMessage
 import com.twinai.app.core.ai.TextModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,6 +27,25 @@ class AgentRunnerTest {
         override val name = "failing_tool"
         override val description = "Test tool that returns a failure."
         override suspend fun execute(input: String) = ToolResult(false, "simulated tool failure")
+    }
+
+    private class SlowTool : AgentTool {
+        override val name = "slow_tool"
+        override val description = "Test tool that deliberately exceeds the deadline."
+        override val requiresApproval = false
+        override suspend fun execute(input: String): ToolResult {
+            delay(250)
+            return ToolResult(true, "unexpected completion")
+        }
+    }
+
+    private class CancellingTool : AgentTool {
+        override val name = "cancelling_tool"
+        override val description = "Test tool that reports coroutine cancellation."
+        override val requiresApproval = false
+        override suspend fun execute(input: String): ToolResult {
+            throw CancellationException("cancelled by test")
+        }
     }
 
     @Test
@@ -95,4 +118,42 @@ class AgentRunnerTest {
         assertTrue(task.error.orEmpty().contains("memory unavailable"))
     }
 
+    @Test
+    fun slowToolTimesOutAndCannotBeReportedAsSuccess() = runBlocking {
+        val model = ScriptedModel(mutableListOf(
+            """{"tool":"slow_tool","args":{}}""",
+            """{"final":"Всё выполнено"}"""
+        ))
+        val runner = AgentRunner(
+            model = model,
+            tools = ToolRegistry(listOf(SlowTool())),
+            gate = ApprovalGate(),
+            context = { "" },
+            toolTimeoutMs = 1_000L
+        )
+
+        val task = runner.run("Запусти медленный тест")
+
+        assertEquals(TaskStatus.FAILED, task.status)
+        assertTrue(task.error.orEmpty().contains("Инструмент не завершился"))
+        assertEquals(StepStatus.FAILED, task.steps.single().status)
+    }
+
+    @Test
+    fun cancellationFromToolProducesCancelledTaskState() = runBlocking {
+        val model = ScriptedModel(mutableListOf("""{"tool":"cancelling_tool","args":{}}"""))
+        val runner = AgentRunner(
+            model = model,
+            tools = ToolRegistry(listOf(CancellingTool())),
+            gate = ApprovalGate(),
+            context = { "" }
+        )
+
+        val task = withContext(NonCancellable) {
+            runner.run("Отмени тест")
+        }
+
+        assertEquals(TaskStatus.CANCELLED, task.status)
+        assertTrue(task.error.orEmpty().contains("отменено"))
+    }
 }
