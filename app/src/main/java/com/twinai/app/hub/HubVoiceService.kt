@@ -92,10 +92,16 @@ class HubVoiceService : Service() {
                 screenRecordingAccepted = false
                 getSharedPreferences("twinai_screen_recording", MODE_PRIVATE).edit()
                     .putBoolean("pending", false).putBoolean("accepted", false).apply()
+                val projectionData: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+                    commandIntent.getParcelableExtra(ScreenRecordingService.EXTRA_RESULT_DATA, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    commandIntent.getParcelableExtra(ScreenRecordingService.EXTRA_RESULT_DATA)
+                }
                 val capture = Intent(this, ScreenRecordingService::class.java)
                     .setAction(ScreenRecordingService.ACTION_START)
                     .putExtra(ScreenRecordingService.EXTRA_RESULT_CODE, commandIntent.getIntExtra(ScreenRecordingService.EXTRA_RESULT_CODE, 0))
-                    .putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, if (Build.VERSION.SDK_INT >= 33) commandIntent.getParcelableExtra(ScreenRecordingService.EXTRA_RESULT_DATA, Intent::class.java) else @Suppress("DEPRECATION") commandIntent.getParcelableExtra(ScreenRecordingService.EXTRA_RESULT_DATA))
+                    .putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, projectionData)
                 try {
                     startForegroundService(capture)
                 } catch (error: Throwable) {
