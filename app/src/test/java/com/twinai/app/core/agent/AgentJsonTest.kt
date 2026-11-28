@@ -22,7 +22,9 @@ class AgentJsonTest {
 
     @Test
     fun acceptsJsonCodeFence() {
-        val action = AgentJson.parse("```json\n{\"final\":\"Ответ\"}\n```")
+        val action = AgentJson.parse("""```json
+{"final":"Ответ"}
+```""")
         assertEquals(AgentAction.Final("Ответ"), action)
     }
 
@@ -37,6 +39,7 @@ class AgentJsonTest {
         val action = AgentJson.parse("""{"tool":"open_app","final":"Готово"}""")
         assertTrue(action is AgentAction.Invalid)
     }
+
     @Test
     fun parsesJsonAfterShortModelPreamble() {
         val action = AgentJson.parse("""Вот команда:
@@ -53,6 +56,20 @@ class AgentJsonTest {
     @Test
     fun rejectsNonStringToolName() {
         val action = AgentJson.parse("""{"tool":42,"args":{}}""")
+        assertTrue(action is AgentAction.Invalid)
+    }
+
+    @Test
+    fun rejectsOversizedModelResponse() {
+        val action = AgentJson.parse("""{"final":"${"x".repeat(AgentSafety.MAX_MODEL_RESPONSE_CHARS)}"}""")
+        assertTrue(action is AgentAction.Invalid)
+    }
+
+    @Test
+    fun rejectsOversizedToolArguments() {
+        val oversized = "x".repeat(AgentSafety.MAX_TOOL_ARGUMENT_CHARS + 1)
+        val action = AgentJson.parse(org.json.JSONObject().put("tool", "write_file")
+            .put("args", org.json.JSONObject().put("content", oversized)).toString())
         assertTrue(action is AgentAction.Invalid)
     }
 }
