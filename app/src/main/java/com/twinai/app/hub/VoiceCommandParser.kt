@@ -27,10 +27,12 @@ internal object VoiceCommandParser {
 
     fun shouldStartConversation(phrase: String): Boolean {
         val normalized = phrase.trim().lowercase().replace('ё', 'е')
-        if (normalized.isBlank() || isAgentTask(normalized)) return false
+        if (normalized.isBlank()) return false
         if (listOf("включи запись экрана", "начни запись экрана", "запусти запись экрана",
-                "записывай экран", "включай запись экрана", "включи запись", "начни запись", "запусти запись")
+                "записывай экран", "включай запись экрана", "включи запись", "включай запись",
+                "начни запись", "запусти запись")
                 .any { normalized.contains(it) }) return true
+        if (isAgentTask(normalized)) return false
         return normalized in setOf(
             "привет", "здравствуй", "здравствуйте", "доброе утро", "добрый день",
             "добрый вечер", "как дела", "ты тут", "ты здесь", "поговорим",
