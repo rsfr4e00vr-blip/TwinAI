@@ -181,9 +181,16 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
         val method = parts[0]
         val path = parts[1].substringBefore('?')
         val headers = HashMap<String, String>()
+        var headerCount = 0
+        var headerBytes = 0
         while (true) {
             val line = readLine(input) ?: return
             if (line.isEmpty()) break
+            headerCount++
+            headerBytes += line.length
+            if (headerCount > 64 || headerBytes > 32_768) {
+                return respond(out, 413, JSONObject().put("error", "too many request headers"))
+            }
             val i = line.indexOf(':')
             if (i > 0) headers[line.substring(0, i).lowercase()] = line.substring(i + 1).trim()
         }
