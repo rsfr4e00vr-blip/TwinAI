@@ -142,7 +142,7 @@ GitHub Actions API показывает для обоих jobs `runner_id = 0`, 
 
 - Изменения исходников внесены в ветку PR #27.
 - В hardening-пакете добавлены 46 регрессионных JVM-тестов: URL/DNS, файловые операции/ZIP, AgentRunner/ApprovalGate, резервные копии, история чатов, память/навыки/профиль и база знаний.
-- Во всём текущем дереве исходников обнаружено 98 аннотаций `@Test` (97 JVM и 1 instrumentation smoke test); это подсчёт тестов в исходниках, не результат их выполнения.
+- Во всём текущем дереве исходников обнаружено 100 аннотаций `@Test` (99 JVM и 1 instrumentation smoke test); это подсчёт тестов в исходниках, не результат их выполнения.
 - Проверка содержимого файлов и логики выполнена статически через исходники GitHub. Дополнительно собраны отдельные Kotlin smoke harnesses на основе текущей логики KnowledgeBase и BackupManager; они скомпилированы локальным Kotlin compiler. Проверены save/read/search/delete, traversal, symlink rejection, ZIP round-trip, Zip Slip directory entry и лимит ZIP entries. Это не компиляция всего Android-модуля. Это не заменяет Android Gradle build и не означает, что 95 тестов проекта выполнены.
 - Unit tests не запускались: runner отсутствует.
 - APK не собран и не приложен.
@@ -165,6 +165,7 @@ GitHub Actions API показывает для обоих jobs `runner_id = 0`, 
 - The preflight validates entry paths, duplicate names, symlinked ancestors, entry count, per-file expanded size and total expanded size while consuming the archive stream. A malformed or oversized later entry therefore fails before earlier entries can alter live data.
 - Added a regression test that places a valid overwrite first and a traversal entry last, then verifies the original file remains unchanged.
 - This is a preflight safety improvement, not a fully transactional multi-file commit: an I/O or filesystem failure during the subsequent apply pass can still leave some earlier files applied. Android/Gradle test execution remains unverified until Actions obtains a runner.
+- Foreground-service types were corrected for API availability: the microphone type starts at API 30, while API 29 screen recording requests only `mediaProjection`. Two JVM policy tests were added; execution is pending an available Actions runner.
 
 
 ## Follow-up — archive path-type conflicts (2026-11-29)
