@@ -375,9 +375,12 @@ class HubVoiceService : Service() {
 
     private fun startInForeground() {
         val n = notification("Запускаю локальный голосовой движок…")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else startForeground(NOTIFICATION_ID, n)
+        val foregroundType = ForegroundServiceTypePolicy.microphone(Build.VERSION.SDK_INT)
+        if (foregroundType != null) {
+            startForeground(NOTIFICATION_ID, n, foregroundType)
+        } else {
+            startForeground(NOTIFICATION_ID, n)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
