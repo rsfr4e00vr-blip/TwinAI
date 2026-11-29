@@ -11,6 +11,8 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -100,7 +102,7 @@ fun HubTab() {
             .map { it.loadLabel(pm).toString() }.distinct().sorted()
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("TWINAI HUB", style = MaterialTheme.typography.titleLarge)
         Text("Голосовой модуль TwinAI", style = MaterialTheme.typography.titleMedium)
         Text(status, color = MaterialTheme.colorScheme.primary)
@@ -238,6 +240,8 @@ fun HubTab() {
         Text("Скажи: «Твин, привет». Дождись ответа. Затем можешь задавать вопросы без повторного слова «Твин» в течение двух минут. Чтобы закончить, скажи: «заверши разговор».", style = MaterialTheme.typography.bodyMedium)
         Text("Примеры команд: «Твин, открой YouTube», «Твин, открой настройки Wi-Fi», «Твин, прочитай экран», «Твин, сделай громче».", style = MaterialTheme.typography.bodySmall)
         Text("Важно: распознавание речи выполняется локально. Голосовой профиль, если ты его зарегистрировал, хранится в Android Keystore и используется как дополнительная проверка. Для сложных задач нужна загруженная локальная модель или подключённый Склад. Android всё равно требует системные разрешения для микрофона и управления экраном.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Divider()
+        SpeechVoiceCard(context)
         Divider()
         Text("Приложения на телефоне · нажми для запуска")
         LazyColumn(modifier = Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
