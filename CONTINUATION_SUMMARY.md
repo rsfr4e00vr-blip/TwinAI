@@ -34,3 +34,13 @@ The user wants TwinAI to become a highly capable owner-controlled Android assist
 4. Test Bluetooth tethering by pairing the phones, enabling Bluetooth PAN on the Warehouse, and connecting the Client to the visible `bnep` IP and port 8765.
 5. Deploy the Cloudflare Worker and verify a Client can sync over mobile data using the HTTPS relay.
 6. Consider a future dedicated Bluetooth RFCOMM transport and periodic change-based background sync if the owner wants true direct Bluetooth transfer and automatic sync after every local learning event.
+
+
+## 2026-11-29 — Android TTS voice picker integration
+- Added a selectable Russian Android TTS voice list in TwinAI Hub. The owner can preview installed voices, save a choice, change speech rate/pitch, and return to automatic selection.
+- Connected the saved voice preferences to the foreground voice controller before each spoken assistant reply; changes apply without restarting the wake-word service. If the saved voice is missing, TwinAI falls back to an available Russian voice from the active Android TTS engine.
+- Added JVM selector tests for Russian-language filtering, offline-first ordering, saved voice fallback, and unknown voice identifiers.
+- Added `docs/VOICE_SELECTION.md` and README instructions. Bumped Android versionCode to 28 and versionName to `0.18.2-voice-picker`.
+- Work was made in a separate branch and merged into the existing `feat/voice-screen-recording` branch through PR #28, preserving the existing PR #27 work. PR #27 remains open against `main`.
+- GitHub Actions runs triggered for commit `d5a9ff35e468497258fbee431b48930e4359a610` (APK build, emulator smoke test, and source package) all failed before executing any steps; job step lists are null. This is a runner/infrastructure failure, not a Kotlin compile or test result. No APK or source-package artifact is confirmed.
+- Still outstanding: run Android Gradle/JVM tests and assemble APK on an available runner; test TTS playback and installed voice packs on the target Android 13 phone; integrate the separate OpenRing bridge source package into the repository after its actual files are available for inspection; deploy and test real OpenRing calls; run two-device and Warehouse/Client regression tests. Do not claim release readiness until these pass.
