@@ -100,6 +100,41 @@ class BackupManagerTest {
     }
 
     @Test
+    fun rejectsDirectoryEntriesThatContainHiddenPayload() {
+        val root = temporary.newFolder("directory-payload")
+        val existing = File(root, "memory/keep.txt").apply {
+            parentFile!!.mkdirs()
+            writeText("original")
+        }
+        val backups = File(root, "backups").apply { mkdirs() }
+        ZipOutputStream(File(backups, "backup-directory-payload.zip").outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("memory/"))
+            zip.write("hidden-payload".toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        val manager = BackupManager(root)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.restoreLatest()
+        }
+        assertEquals("original", existing.readText())
+    }
+
+    @Test
+    fun rejectsRestoreWhenExistingParentIsAFile() {
+        val root = temporary.newFolder("restore-parent-conflict")
+        val conflictingParent = File(root, "memory").apply { writeText("keep-me") }
+        val backups = File(root, "backups").apply { mkdirs() }
+        writeZip(File(backups, "backup-parent-conflict.zip"), "memory/new.txt" to "replacement")
+        val manager = BackupManager(root)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.restoreLatest()
+        }
+        assertEquals("keep-me", conflictingParent.readText())
+    }
+
+    @Test
     fun rejectsSymlinkedBackupSourceDirectory() {
         val root = temporary.newFolder("symlink-source-root")
         val outside = temporary.newFolder("outside-memory")
