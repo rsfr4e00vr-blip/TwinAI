@@ -73,6 +73,29 @@ class BackupManagerTest {
     }
 
     @Test
+    fun rejectsFileAndDescendantPathCollisionBeforeApplyingEarlierEntries() {
+        val root = temporary.newFolder("archive-prefix-conflict")
+        val existing = File(root, "memory/keep.txt").apply {
+            parentFile!!.mkdirs()
+            writeText("original")
+        }
+        val backups = File(root, "backups").apply { mkdirs() }
+        writeZip(
+            File(backups, "backup-prefix-conflict.zip"),
+            "memory/keep.txt" to "replacement",
+            "memory/tree" to "file",
+            "memory/tree/child.txt" to "child"
+        )
+        val manager = BackupManager(root)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            manager.restoreLatest()
+        }
+        assertEquals("original", existing.readText())
+        assertFalse(File(root, "memory/tree").exists())
+    }
+
+    @Test
     fun enforcesMaximumEntryCountDuringRestore() {
         val root = temporary.newFolder("entry-limit")
         val backups = File(root, "backups").apply { mkdirs() }
