@@ -204,28 +204,43 @@ class BackupManager(
                 require(target.toPath().normalize() == lexicalTarget.toPath().normalize()) {
                     "Путь восстановления содержит символическую ссылку"
                 }
+                if (entry.isDirectory) {
+                    require(!target.exists() || target.isDirectory) {
+                        "Каталог архива конфликтует с существующим файлом"
+                    }
+                } else {
+                    require(!target.exists() || target.isFile) {
+                        "Файл архива конфликтует с существующим каталогом"
+                    }
+                }
+
                 var ancestor = lexicalTarget.parentFile
                 while (ancestor != null && ancestor.toPath().normalize().startsWith(root.canonicalFile.toPath())) {
                     if (ancestor.exists()) {
                         require(ancestor.canonicalFile.toPath().normalize() == ancestor.absoluteFile.toPath().normalize()) {
                             "Путь восстановления содержит символическую ссылку"
                         }
+                        require(ancestor.isDirectory) {
+                            "Родительский путь восстановления не является каталогом"
+                        }
                     }
                     if (ancestor == root.canonicalFile) break
                     ancestor = ancestor.parentFile
                 }
 
-                if (!entry.isDirectory) {
-                    var copied = 0L
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (true) {
-                        val read = zin.read(buffer)
-                        if (read < 0) break
-                        copied += read
-                        total += read
-                        require(copied <= maxEntryBytes) { "Файл в архиве слишком большой" }
-                        require(total <= maxTotalBytes) { "Распакованный архив слишком большой" }
-                    }
+                // Drain every entry during preflight. ZIP directory entries should
+                // never carry payload; otherwise they could bypass expanded-size
+                // accounting because restore does not materialize directory bytes.
+                var copied = 0L
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val read = zin.read(buffer)
+                    if (read < 0) break
+                    require(!entry.isDirectory) { "Запись каталога в архиве содержит данные" }
+                    copied += read
+                    total += read
+                    require(copied <= maxEntryBytes) { "Файл в архиве слишком большой" }
+                    require(total <= maxTotalBytes) { "Распакованный архив слишком большой" }
                 }
                 zin.closeEntry()
                 entry = zin.nextEntry
