@@ -81,20 +81,11 @@ class ScreenRecordingService : Service() {
 
     private fun startAsForeground() {
         val notification = buildNotification("Подготавливаю запись экрана…")
-        when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
-            else -> startForeground(NOTIFICATION_ID, notification)
+        val foregroundType = ForegroundServiceTypePolicy.screenRecording(Build.VERSION.SDK_INT)
+        if (foregroundType != null) {
+            startForeground(NOTIFICATION_ID, notification, foregroundType)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
         }
     }
 
