@@ -1,5 +1,6 @@
 ## Unreleased — 0.18.0 hardening candidate (not released)
 
+- Corrected foreground-service type selection across Android versions: API 29 screen recording now requests only `mediaProjection`, while the microphone foreground-service type is used only from API 30; Android 9 keeps the legacy overload. Added API-level policy regression tests.
 - Hardened agent web fetching with HTTP(S) URL validation, public DNS address checks at the actual OkHttp socket-route resolution, disabled proxy use, manual redirect revalidation, content-type allowlisting and bounded response reads.
 - Expanded IPv4/IPv6 filtering, including IPv4-mapped IPv6, documentation and transition ranges. Added connection-time DNS regression tests for changing answers and IPv6 edge cases.
 - Bounded sandbox file reads to 1 MB, training imports to 100 KB, and ZIP exports to 1000 files / 100 MB; ZIP output is staged before finalization.
