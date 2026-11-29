@@ -185,6 +185,7 @@ class BackupManager(
         val seen = HashSet<String>()
         var entryCount = 0
         var total = 0L
+        val archivedFiles = HashSet<String>()
 
         ZipInputStream(FileInputStream(archive)).use { zin ->
             var entry = zin.nextEntry
@@ -195,6 +196,19 @@ class BackupManager(
                     (entry.isDirectory && normalizedName in BACKUP_DIRS)
                 require(allowed) { "Архив содержит недопустимый путь" }
                 require(seen.add(normalizedName)) { "Архив содержит повторяющийся путь" }
+                val pathParts = normalizedName.split('/')
+                for (index in 1 until pathParts.size) {
+                    val ancestorName = pathParts.take(index).joinToString("/")
+                    require(ancestorName !in archivedFiles) {
+                        "Файл архива одновременно используется как каталог"
+                    }
+                }
+                if (!entry.isDirectory) {
+                    require(seen.none { it.startsWith("$normalizedName/") }) {
+                        "Файл архива конфликтует с вложенным путём"
+                    }
+                    archivedFiles += normalizedName
+                }
                 entryCount++
                 require(entryCount <= maxEntries) { "В архиве слишком много элементов" }
 
