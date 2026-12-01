@@ -107,7 +107,7 @@ class KnowledgeBase(private val dir: File) {
             val firstMatch = queryTerms.firstNotNullOfOrNull { term ->
                 normalized.indexOf(term).takeIf { it >= 0 }
             } ?: 0
-            val start = (firstMatch - 200).coerceAtLeast(0)
+            val start = (firstMatch - 200).coerceIn(0, content.length)
             documents += Document(
                 file.name,
                 content,
