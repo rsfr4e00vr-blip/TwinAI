@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
@@ -19,6 +21,16 @@ import com.twinai.app.connect.client.MasterClient
 import com.twinai.app.connect.client.WarehouseTextModel
 
 class HubVoiceService : Service() {
+    private val stateHandler = Handler(Looper.getMainLooper())
+    private val stateHeartbeat = object : Runnable {
+        override fun run() {
+            if (controller == null) return
+            getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
+                .putLong("heartbeat_at", System.currentTimeMillis())
+                .apply()
+            stateHandler.postDelayed(this, 5_000L)
+        }
+    }
     private var controller: HubVoiceController? = null
     @Volatile private var approvalRequest: ApprovalGate.Request? = null
     @Volatile private var screenRecordingPending = false
@@ -59,6 +71,7 @@ class HubVoiceService : Service() {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
         }
         controller?.startContinuous()
+        stateHandler.post(stateHeartbeat)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -386,11 +399,13 @@ class HubVoiceService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        stateHandler.removeCallbacks(stateHeartbeat)
         controller?.destroy()
         controller = null
         // Runtime destruction emits a final callback, so persist the stopped state afterwards.
         getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
             .putBoolean("active", false)
+            .putLong("heartbeat_at", 0L)
             .putString("status", "Голосовой модуль остановлен")
             .apply()
         TwinCore.get(this).gate.removePendingListener(approvalListener)
