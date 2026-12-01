@@ -11,7 +11,7 @@ import kotlin.random.Random
  * network failure cannot repeat a phone action. HTTP client/auth errors are not retried.
  * Inspired by Mika's bounded retry/backoff approach; independently adapted to TwinAI.
  */
-internal class AgentModelRetryPolicy(
+class AgentModelRetryPolicy(
     private val maxRetries: Int = 2,
     private val baseDelayMs: Long = 500L,
     private val maxDelayMs: Long = 2_000L,
