@@ -48,6 +48,8 @@ fun HubTab() {
         while (true) {
             voiceStatus = prefs.getString("status", "Голос ещё не зарегистрирован") ?: "Голос ещё не зарегистрирован"
             voiceActive = prefs.getBoolean("active", false)
+            // Reconcile the button with the service-owned state, including crashes and app restarts.
+            active = voiceActive
             delay(500)
         }
     }
