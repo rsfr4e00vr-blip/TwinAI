@@ -15,7 +15,9 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Minimal HTTP/1.1 server for the paired Client phone. Plain HTTP: use only on a trusted local Wi-Fi.
@@ -24,7 +26,13 @@ import java.util.concurrent.Executors
 class MasterServer(private val context: Context, private val core: TwinCore, val port: Int = 8765) {
     private val tokens = context.getSharedPreferences("twinai_master_tokens", Context.MODE_PRIVATE)
     private val rng = SecureRandom()
-    private val pool = Executors.newCachedThreadPool()
+    // Bound concurrent clients: an unbounded cached pool lets a noisy LAN peer create
+    // an arbitrary number of blocked request threads.
+    private val pool = ThreadPoolExecutor(
+        2, 8, 30, TimeUnit.SECONDS,
+        ArrayBlockingQueue(32),
+        ThreadPoolExecutor.AbortPolicy()
+    )
     @Volatile private var server: ServerSocket? = null
     @Volatile var pairingCode: String? = null; private set
     @Volatile private var pairingExpires = 0L
@@ -103,7 +111,12 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
             advertiseOnLocalNetwork()
             while (!socket.isClosed) {
                 val client = try { socket.accept() } catch (e: Exception) { break }
-                pool.execute { runCatching { handle(client) }; runCatching { client.close() } }
+                try {
+                    pool.execute { runCatching { handle(client) }; runCatching { client.close() } }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    // Under overload, reject and close the socket instead of spawning more threads.
+                    runCatching { client.close() }
+                }
             }
         }
     }
@@ -168,21 +181,50 @@ class MasterServer(private val context: Context, private val core: TwinCore, val
         val method = parts[0]
         val path = parts[1].substringBefore('?')
         val headers = HashMap<String, String>()
+        var headerCount = 0
+        var headerBytes = 0
         while (true) {
             val line = readLine(input) ?: return
             if (line.isEmpty()) break
+            headerCount++
+            headerBytes += line.length
+            if (headerCount > 64 || headerBytes > 32_768) {
+                return respond(out, 413, JSONObject().put("error", "too many request headers"))
+            }
             val i = line.indexOf(':')
-            if (i > 0) headers[line.substring(0, i).lowercase()] = line.substring(i + 1).trim()
+            if (i <= 0) return respond(out, 400, JSONObject().put("error", "malformed header"))
+            val name = line.substring(0, i).trim().lowercase()
+            if (name.isBlank() || headers.containsKey(name)) {
+                return respond(out, 400, JSONObject().put("error", "duplicate or empty header"))
+            }
+            headers[name] = line.substring(i + 1).trim()
         }
-        val len = headers["content-length"]?.toIntOrNull() ?: 0
+        val isPairingRequest = method == "POST" && path == MasterServiceContract.PAIRING_ROUTE
+        // Authenticate ordinary requests before accepting their bodies. This prevents
+        // unauthenticated LAN peers from making the server buffer up to 1 MB per socket.
+        if (!isPairingRequest && !authorized(headers)) {
+            return respond(out, 401, JSONObject().put("error", "unauthorized"))
+        }
+        if (headers.containsKey("transfer-encoding")) {
+            return respond(out, 400, JSONObject().put("error", "transfer-encoding is not supported"))
+        }
+        val rawLength = headers["content-length"]
+        val len = when {
+            rawLength == null -> 0
+            rawLength.toIntOrNull() == null -> return respond(out, 400, JSONObject().put("error", "invalid content-length"))
+            else -> rawLength.toInt()
+        }
         if (len < 0 || len > 1_000_000) return respond(out, 413, JSONObject().put("error", "too large"))
         val buf = ByteArray(len)
         var off = 0
         while (off < len) { val n = input.read(buf, off, len - off); if (n < 0) return; off += n }
-        val body = runCatching { JSONObject(String(buf, Charsets.UTF_8).ifBlank { "{}" }) }.getOrElse { JSONObject() }
+        val body = try {
+            JSONObject(String(buf, Charsets.UTF_8).ifBlank { "{}" })
+        } catch (_: Exception) {
+            return respond(out, 400, JSONObject().put("error", "invalid JSON body"))
+        }
 
-        if (method == "POST" && path == MasterServiceContract.PAIRING_ROUTE) return pair(out, body)
-        if (!authorized(headers)) return respond(out, 401, JSONObject().put("error", "unauthorized"))
+        if (isPairingRequest) return pair(out, body)
 
         sock.soTimeout = 0
         when {

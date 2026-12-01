@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.twinai.app.voice.LocalRussianVoiceRuntime
+import com.twinai.app.voice.SpeechVoiceApplier
+import com.twinai.app.voice.SpeechVoicePrefs
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -22,6 +24,7 @@ class HubVoiceController(
     @Volatile private var fallbackTts: TextToSpeech? = null
     private val ttsReady = CountDownLatch(1)
     @Volatile private var ttsLanguageReady = false
+    private val speechVoicePrefs = SpeechVoicePrefs(app)
     private val runtime = LocalRussianVoiceRuntime(
         app,
         onCommand = onCommand,
@@ -58,6 +61,8 @@ class HubVoiceController(
             return
         }
 
+        // Read preferences for every utterance so changes in Hub take effect without restarting the service.
+        SpeechVoiceApplier.applyRussian(tts, speechVoicePrefs)
         val latch = CountDownLatch(1)
         val failed = AtomicBoolean(false)
         val utteranceId = "twinai-system-${UUID.randomUUID()}"
@@ -94,6 +99,7 @@ class HubVoiceController(
 
     fun startContinuous() = runtime.start()
     fun stopContinuous() = runtime.stop()
+    fun stopContinuousAndWait() = runtime.stopAndWait()
     fun enrollOwner() = runtime.requestOwnerEnrollment()
     fun isContinuous() = runtime.isRunning()
 

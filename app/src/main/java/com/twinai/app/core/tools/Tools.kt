@@ -5,8 +5,13 @@ import com.twinai.app.DeviceDiagnostics
 import com.twinai.app.core.agent.AgentTool
 import com.twinai.app.core.agent.ToolResult
 import com.twinai.app.core.memory.LocalMemoryStore
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.net.Proxy
+import java.net.URL
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -42,7 +47,20 @@ class ReadFileTool(private val sb: Sandbox) : AgentTool {
     override suspend fun execute(input: String): ToolResult {
         val f = sb.resolve(args(input).optString("path"))
         if (!f.isFile) return ToolResult(false, "Файл не найден")
-        return ToolResult(true, "Прочитано ${f.length()} байт", f.readText().take(20_000))
+        val content = f.inputStream().use { stream ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (total <= 1_000_000) {
+                val read = stream.read(buffer, 0, minOf(buffer.size, 1_000_001 - total))
+                if (read < 0) break
+                out.write(buffer, 0, read)
+                total += read
+            }
+            if (total > 1_000_000) return ToolResult(false, "Файл больше 1 МБ. Для больших файлов используй импорт документа в базу знаний.")
+            out.toByteArray().toString(Charsets.UTF_8)
+        }
+        return ToolResult(true, "Прочитано не более 1 МБ (" + content.length + " символов)", content)
     }
 }
 
@@ -67,19 +85,41 @@ class ZipProjectTool(private val sb: Sandbox) : AgentTool {
     override val requiresApproval = true
     override suspend fun execute(input: String): ToolResult {
         val dir = sb.resolve(args(input).optString("path"))
-        if (!dir.isDirectory || dir == sb.root) return ToolResult(false, "Укажите подпапку проекта")
+        if (!dir.isDirectory || dir == sb.root || dir == sb.resolve("_exports")) return ToolResult(false, "Укажите обычную подпапку проекта, не корень и не _exports")
         val out = sb.resolve("_exports/${dir.name}.zip")
         out.parentFile?.mkdirs()
+        val files = dir.walkTopDown().filter { it.isFile }.take(1001).toList()
+        if (files.size > 1000) return ToolResult(false, "В архиве допускается не более 1000 файлов")
+        val totalBytes = files.sumOf { it.length() }
+        if (totalBytes > 100L * 1024L * 1024L) return ToolResult(false, "Размер исходных файлов превышает лимит архива 100 МБ")
+        val tempOut = File(out.parentFile, out.name + ".tmp")
         var count = 0
-        ZipOutputStream(out.outputStream()).use { zip ->
-            dir.walkTopDown().filter { it.isFile }.forEach { file ->
-                zip.putNextEntry(ZipEntry(file.relativeTo(dir).path.replace(File.separatorChar, '/')))
-                file.inputStream().use { it.copyTo(zip) }
-                zip.closeEntry()
-                count++
+        var writtenBytes = 0L
+        try {
+            ZipOutputStream(tempOut.outputStream()).use { zip ->
+                files.forEach { file ->
+                    zip.putNextEntry(ZipEntry(file.relativeTo(dir).path.replace(File.separatorChar, '/')))
+                    file.inputStream().use { input ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            writtenBytes += read
+                            if (writtenBytes > 100L * 1024L * 1024L) error("Исходные файлы изменились и превысили лимит 100 МБ")
+                            zip.write(buffer, 0, read)
+                        }
+                    }
+                    zip.closeEntry()
+                    count++
+                }
             }
+            if (out.exists() && !out.delete()) error("Не удалось заменить старый ZIP")
+            if (!tempOut.renameTo(out)) error("Не удалось завершить сохранение ZIP")
+        } catch (error: Throwable) {
+            tempOut.delete()
+            throw error
         }
-        return ToolResult(true, "Создан _exports/${dir.name}.zip, файлов: $count")
+        return ToolResult(true, "Создан _exports/${dir.name}.zip, файлов: $count, исходный размер: $writtenBytes байт")
     }
 }
 
@@ -140,22 +180,81 @@ class SearchKnowledgeTool(private val kb: com.twinai.app.core.memory.KnowledgeBa
     }
 }
 
+/**
+ * Fetches public web pages only. DNS checks are repeated by the OkHttp resolver at the
+ * socket-routing boundary, with redirects disabled and revalidated manually.
+ */
 class WebFetchTool : AgentTool {
     override val name = "web_fetch"
-    override val description = """web_fetch {"url":"https://..."} — загрузить текст веб-страницы (нужно подтверждение, нужен интернет)"""
+    override val description = """web_fetch {"url":"https://..."} — загрузить текст публичной веб-страницы (нужно подтверждение, без доступа к локальным сетям)"""
     override val requiresApproval = true
+
+    private val httpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(PublicWebUrlPolicy.connectionDns())
+            .proxy(Proxy.NO_PROXY)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
     override suspend fun execute(input: String): ToolResult {
-        val url = args(input).optString("url")
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return ToolResult(false, "Нужен http(s) адрес")
-        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-        c.connectTimeout = 8000
-        c.readTimeout = 12000
-        c.setRequestProperty("User-Agent", "TwinAI/0.3")
-        if (c.responseCode !in 200..299) return ToolResult(false, "HTTP ${c.responseCode}")
-        val raw = c.inputStream.use { it.readBytes().take(300_000).toByteArray() }.toString(Charsets.UTF_8)
-        val text = raw.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
-            .replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim().take(8000)
-        return ToolResult(true, "Загружено ${text.length} символов", text)
+        val requested = args(input).optString("url")
+        return runCatching {
+            var current = PublicWebUrlPolicy.validate(requested)
+            var redirects = 0
+            while (redirects <= 5) {
+                val request = Request.Builder()
+                    .url(current.toString())
+                    .header("User-Agent", "TwinAI/0.18")
+                    .header("Accept", "text/html,text/plain,application/json,application/xhtml+xml,text/xml")
+                    .get()
+                    .build()
+                val response = httpClient.newCall(request).execute()
+                try {
+                    if (response.code in 300..399) {
+                        if (redirects >= 5) return ToolResult(false, "Слишком много перенаправлений")
+                        val location = response.header("Location")
+                            ?: return ToolResult(false, "Сервер вернул перенаправление без адреса")
+                        val redirected = runCatching { URL(current, location).toString() }
+                            .getOrElse { return ToolResult(false, "Некорректный адрес перенаправления") }
+                        current = PublicWebUrlPolicy.validate(redirected)
+                        redirects++
+                        continue
+                    }
+                    if (!response.isSuccessful) return ToolResult(false, "HTTP ${response.code}")
+                    val body = response.body ?: return ToolResult(false, "Пустой ответ сайта")
+                    val mime = body.contentType()?.let { it.toString().substringBefore(';').trim().lowercase() }.orEmpty()
+                    if (mime !in setOf("text/html", "text/plain", "application/json", "application/xhtml+xml", "text/xml")) {
+                        return ToolResult(false, "TwinAI не загружает этот тип содержимого: " + mime.ifBlank { "не указан" })
+                    }
+                    val rawBytes = body.byteStream().use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (total < 300_000) {
+                            val read = stream.read(buffer, 0, minOf(buffer.size, 300_000 - total))
+                            if (read < 0) break
+                            out.write(buffer, 0, read)
+                            total += read
+                        }
+                        out.toByteArray()
+                    }
+                    val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                    val raw = rawBytes.toString(charset)
+                    val text = raw.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
+                        .replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim().take(8000)
+                    return ToolResult(true, "Загружено до 300 КБ с публичного сайта: " + text.length + " символов", text)
+                } finally {
+                    response.close()
+                }
+            }
+            ToolResult(false, "Не удалось завершить перенаправление")
+        }.getOrElse { ToolResult(false, it.message ?: "Не удалось загрузить страницу") }
     }
 }
 

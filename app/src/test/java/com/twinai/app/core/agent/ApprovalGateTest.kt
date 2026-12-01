@@ -8,6 +8,10 @@ import org.junit.Test
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class ApprovalGateTest {
     @Test
@@ -159,6 +163,36 @@ class ApprovalGateTest {
         assertEquals("pending:device_control", events.poll(2, TimeUnit.SECONDS))
         assertEquals("closed", events.poll(2, TimeUnit.SECONDS))
         gate.removePendingListener(listener)
+    }
+
+    @Test
+    fun cancellingPendingApprovalReleasesTheQueueForTheNextRequest() = runBlocking {
+        val gate = ApprovalGate()
+        val events = ArrayBlockingQueue<String>(8)
+        gate.addPendingListener { request ->
+            events.offer(if (request == null) "closed" else "pending:${request.tool}")
+        }
+
+        val first = async(kotlinx.coroutines.Dispatchers.Default) {
+            gate.requestCancellable("first_action", "{}")
+        }
+        assertEquals("pending:first_action", events.poll(2, TimeUnit.SECONDS))
+        first.cancelAndJoin()
+        assertEquals("closed", events.poll(2, TimeUnit.SECONDS))
+
+        val approveSecond: (ApprovalGate.Request?) -> Unit = { request ->
+            if (request?.tool == "second_action") gate.answer(true)
+        }
+        gate.addPendingListener(approveSecond)
+        try {
+            assertTrue(withTimeout(2_000) {
+                gate.requestCancellable("second_action", "{}")
+            })
+            assertEquals("pending:second_action", events.poll(2, TimeUnit.SECONDS))
+            assertEquals("closed", events.poll(2, TimeUnit.SECONDS))
+        } finally {
+            gate.removePendingListener(approveSecond)
+        }
     }
 
     @Test

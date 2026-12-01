@@ -1,3 +1,25 @@
+## Unreleased — 0.18.0 hardening candidate (not released)
+
+- Corrected foreground-service type selection across Android versions: API 29 screen recording now requests only `mediaProjection`, while the microphone foreground-service type is used only from API 30; Android 9 keeps the legacy overload. Added API-level policy regression tests.
+- Hardened agent web fetching with HTTP(S) URL validation, public DNS address checks at the actual OkHttp socket-route resolution, disabled proxy use, manual redirect revalidation, content-type allowlisting and bounded response reads.
+- Expanded IPv4/IPv6 filtering, including IPv4-mapped IPv6, documentation and transition ranges. Added connection-time DNS regression tests for changing answers and IPv6 edge cases.
+- Bounded sandbox file reads to 1 MB, training imports to 100 KB, and ZIP exports to 1000 files / 100 MB; ZIP output is staged before finalization.
+- Added 28 new regression tests across URL/DNS safety, path traversal, symlink escape, oversized reads/archives, ZIP integrity, oversized model responses/tool arguments, tool timeouts and cancellation handling.
+- Replaced the Warehouse HTTP server's unbounded cached thread pool with bounded concurrency, header count/size limits and overload rejection.
+- Added a broad source audit report and an explicit CI/device release checklist.
+- BackupManager now bounds backup/restore to 1,000 ZIP entries, 100 MB total and 10 MB per file by default, rejects traversal and symlinked roots/directories, counts directory entries against limits, stages each restored file and atomically finalizes uniquely named backups.
+- Restore now performs a complete read-only preflight pass over the ZIP before replacing live files; late traversal/duplicate/path/size/read failures are rejected before any earlier entry can be applied. Added a regression test proving an existing file remains unchanged when a later ZIP entry is malicious.
+- ChatArchive now rejects malformed or oversized history without replacing it with an empty archive; writes use a temporary file and atomic replacement, with 20,000-record / 32 MB storage bounds and bounded search results.
+- LocalMemoryStore, SkillLibrary and UserProfile now use bounded fail-closed JSON persistence with atomic writes; KnowledgeBase adds canonical-path/symlink checks, file/count/storage limits, bounded search and rejects oversized text rather than silently truncating it.
+- Added regression tests for persistent memory, skills, profile and knowledge-base CRUD, corruption preservation, size/count limits and path escapes.
+- Added `.github/workflows/source-package.yml` to build and validate `TwinAI_VIP.zip` as a downloadable Actions artifact when a runner is available.
+- Local note memory, SkillLibrary and UserProfile now share fail-closed bounded JSON persistence; corrupted source files are preserved, writes are staged and atomically replaced, and skills/notes/profile facts have explicit capacity limits.
+- Added six regression tests for note CRUD/search and corruption preservation, skill capacity/import idempotence, and profile merge/corruption preservation.
+- Added four ChatArchive regression tests for CRUD/search, corruption preservation, oversized-file rejection and result-limit clamping.
+- Added ten backup/restore regression tests for round-trip, Zip Slip in file/directory entries, ZIP entry-count limits, expanded-size limits, oversized source files, symlinked backup paths and full-archive preflight.
+- AgentRunner now limits model responses to 64 KB, tool arguments to 24 KB and tool names to 80 characters; each tool call has a 45-second default cooperative deadline, and coroutine cancellation is represented as CANCELLED rather than an ordinary tool failure; pending approval waits are interruptible and release the approval queue when cancelled.
+- No versionCode bump or release claim: latest Actions APK run 46190790211 and emulator run 46190790260 have runner_id=0 and zero steps, so Gradle/Kotlin/CMake and unit/instrumentation tests have not run.
+
 ## 0.17.6 — Battery diagnostics reliability and trend intelligence
 
 - Missing/invalid Android battery readings are now represented as unknown, never as 0%.
@@ -121,3 +143,5 @@
 ## Full Access owner opt-in
 - Added a persistent Full Access switch, disabled by default, to bypass TwinAI's per-action approval prompts after the owner explicitly enables it on the device being controlled.
 - Android runtime permissions, protected screens, password fields and privileged system APIs remain enforced.
+
+- Backup restore preflight now also rejects archive-internal file/directory prefix collisions (for example, a file and a child path under the same name) before any live file is replaced; added a regression test for a late conflicting entry.

@@ -102,4 +102,26 @@ class VoiceCommandParserTest {
         assertEquals(null, VoiceCommandParser.appNameFromPhrase("Открой настройки уведомлений"))
         assertTrue(VoiceCommandParser.isAgentTask("Открой настройки мобильной сети"))
     }
+    @Test
+    fun naturalLanguageTaskRequestsAreRoutedToMultiStepAgent() {
+        listOf(
+            "Задача: найди в интернете цены на SSD",
+            "Поставь задачу: сравни два телефона",
+            "Поручи подготовить план поездки",
+            "Спланируй мой рабочий день",
+            "Проанализируй этот документ",
+            "Сравни эти варианты",
+            "Рассчитай бюджет на месяц",
+            "Составь список покупок",
+            "Изучи вопрос и собери информацию",
+            "Поищи в интернете свежие новости",
+            "Хочу, чтобы ты открыл Telegram и нашёл сообщение",
+            "Мне нужно, чтобы ты создал заметку",
+            "Я хочу, чтобы ты подготовила план",
+            "Мне надо, чтобы ты проверила настройки"
+        ).forEach { phrase ->
+            assertTrue("Expected agent task for: $phrase", VoiceCommandParser.isAgentTask(phrase))
+        }
+    }
+
 }

@@ -18,16 +18,30 @@ internal object VoiceCommandParser {
         "сфотографируй", "сделай фото", "сделай снимок", "сделай скриншот",
         "запиши ", "отключи ", "подключи ", "перезагрузи ", "разбуди ",
         "разблокируй ", "заблокируй ", "поставь будильник", "создай напоминание",
-        "установи таймер", "отмени ", "останови "
+        "установи таймер", "отмени ", "останови ",
+        // Explicit task-to-agent language: route work requests to the multi-step planner.
+        "задача ", "поставь задачу ", "поручи ", "организуй ", "спланируй ",
+        "подготовь ", "проанализируй ", "сравни ", "рассчитай ", "составь ",
+        "изучи ", "собери информацию ", "поищи в интернете ", "найди в интернете ",
+        "проверь в интернете "
     )
     private val modalTaskPrefixes = listOf(
         "можешь ", "можешь ли ", "сможешь ", "сможешь ли ", "пожалуйста, ",
-        "пожалуйста ", "мне нужно ", "мне надо ", "надо ", "нужно "
+        "пожалуйста ", "мне нужно ", "мне надо ", "надо ", "нужно ",
+        "я хочу, чтобы ты ", "я хочу чтобы ты ", "хочу, чтобы ты ", "хочу чтобы ты ",
+        "мне нужно, чтобы ты ", "мне нужно чтобы ты ", "мне надо, чтобы ты ", "мне надо чтобы ты ",
+        "можешь ли ты ", "сможешь ли ты ",
+        "пожалуйста, выполни ", "выполни задачу: ", "поставь задачу: "
     )
 
     fun shouldStartConversation(phrase: String): Boolean {
         val normalized = phrase.trim().lowercase().replace('ё', 'е')
-        if (normalized.isBlank() || isAgentTask(normalized)) return false
+        if (normalized.isBlank()) return false
+        if (listOf("включи запись экрана", "начни запись экрана", "запусти запись экрана",
+                "записывай экран", "включай запись экрана", "включи запись", "включай запись",
+                "начни запись", "запусти запись")
+                .any { normalized.contains(it) }) return true
+        if (isAgentTask(normalized)) return false
         return normalized in setOf(
             "привет", "здравствуй", "здравствуйте", "доброе утро", "добрый день",
             "добрый вечер", "как дела", "ты тут", "ты здесь", "поговорим",
@@ -43,11 +57,15 @@ internal object VoiceCommandParser {
         if (normalized.contains("на телефоне ") || normalized.contains("в приложении ")) return true
         val unwrapped = modalTaskPrefixes.firstOrNull { normalized.startsWith(it) }
             ?.let { normalized.removePrefix(it).trim() } ?: return false
+        val taskBody = unwrapped.removePrefix("задача:").trimStart()
         return taskPrefixes.any { unwrapped.startsWith(it) } ||
+            taskPrefixes.any { taskBody.startsWith(it) } ||
             listOf("позвонить ", "набрать ", "написать ", "отправить ", "открыть ",
-                "запустить ", "включить ", "выключить ", "поставить ", "создать ",
-                "удалить ", "найти ", "сфотографировать ", "сделать скриншот",
-                "перезагрузить ", "заблокировать ").any { unwrapped.startsWith(it) }
+                "открыл ", "открыла ", "запустить ", "включить ", "выключить ", "поставить ", "создать ",
+                "создал ", "создала ", "удалить ", "найти ", "нашел ", "нашла ",
+                "сфотографировать ", "сделать скриншот", "подготовил ", "подготовила ",
+                "проверил ", "проверила ", "составил ", "составила ", "сравнил ", "сравнила ",
+                "проанализировал ", "проанализировала ", "перезагрузить ", "заблокировать ").any { unwrapped.startsWith(it) }
     }
 
     /** Only parse standalone app launches; compound requests and phone toggles go to AgentRunner. */

@@ -6,6 +6,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -70,6 +72,10 @@ class ApprovalGate(initialAutopilot: Boolean = false) {
             "(отправ|send|оплат|pay|купить|buy|заказ|order|delete|удал|очист|clear|сброс|reset|publish|публи|пост|подпис|subscribe|разреш|allow|grant|transfer|перевод|confirm|подтверд|сохранить|save|войти|login|sign.?in|парол|password|банк|карт|включ|выключ|enable|disable|activate|deactivate|установить|install|uninstall|подключ|disconnect|connect)"
         )
     }
+
+    /** Cancellable bridge for AgentRunner; interruption releases the serialized approval slot. */
+    suspend fun requestCancellable(tool: String, args: String): Boolean =
+        runInterruptible(Dispatchers.IO) { request(tool, args) }
 
     fun request(tool: String, args: String): Boolean {
         if (fullAccess) return true

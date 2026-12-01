@@ -1,0 +1,34 @@
+name: Package TwinAI VIP source
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create clean source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive --format=zip --prefix=TwinAI_VIP/ HEAD -o TwinAI_VIP.zip
+          test -s TwinAI_VIP.zip
+          unzip -t TwinAI_VIP.zip
+
+      - name: Upload TwinAI VIP source
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwinAI_VIP-source
+          path: TwinAI_VIP.zip
+          if-no-files-found: error
+          retention-days: 30

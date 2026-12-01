@@ -90,8 +90,22 @@ class TrainingImportTool(context: Context, private val onImport: (name: String, 
         val ok = mutableListOf<String>()
         val fail = mutableListOf<String>()
         files.take(50).forEach { f ->
-            runCatching { onImport(f.name, f.readText().take(100_000)) }
-                .onSuccess { ok += f.name }.onFailure { fail += f.name }
+            runCatching {
+                val text = f.inputStream().use { stream ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (total <= 100_000) {
+                        val read = stream.read(buffer, 0, minOf(buffer.size, 100_001 - total))
+                        if (read < 0) break
+                        out.write(buffer, 0, read)
+                        total += read
+                    }
+                    require(total <= 100_000) { "Файл больше 100 КБ: ${f.name}" }
+                    out.toByteArray().toString(Charsets.UTF_8)
+                }
+                onImport(f.name, text)
+            }.onSuccess { ok += f.name }.onFailure { fail += f.name }
         }
         return ToolResult(ok.isNotEmpty(), "Импортировано: ${ok.size}, ошибок: ${fail.size}",
             (ok.map { "+ $it" } + fail.map { "- $it" }).joinToString("\n"))

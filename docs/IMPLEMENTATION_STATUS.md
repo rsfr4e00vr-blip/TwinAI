@@ -1,3 +1,15 @@
+## 0.18.0 hardening candidate — source update, release not verified
+- Backup restore now fully preflights the archive before writing: every entry path, duplicate, symlink ancestor, filesystem type conflict and expanded-size limit is checked in a read-only pass. Directory entries are drained and must contain no payload, preventing hidden bytes from bypassing expanded-size accounting. This prevents a malformed late ZIP entry from leaving earlier files already restored; a regression test covers preservation of an existing file.
+- Added public-web URL checks for the agent fetch tool and a custom OkHttp DNS resolver that validates the exact address list used for the direct socket route; system proxies and automatic redirects are disabled, and each redirect is revalidated.
+- Expanded IPv4/IPv6 filtering, including IPv4-mapped IPv6 and documentation/transition ranges; response MIME allowlisting, bounded reads and connection cleanup remain enabled.
+- Bounded file reads (1 MB), training imports (100 KB), ZIP export (1000 files / 100 MB) and Warehouse HTTP server client concurrency. The Warehouse authenticates ordinary requests before reading request bodies and rejects duplicate/malformed headers, invalid Content-Length and unsupported Transfer-Encoding.
+- BackupManager backup/restore now enforces 1,000-entry / 100 MB total / 10 MB per-entry limits, canonical-path and symlink checks, duplicate-entry rejection, and per-file staged replacement; thirteen JVM regression tests cover the backup pipeline, including preflight rejection before any live file is changed.
+- AgentRunner now rejects oversized model responses (64 KB), oversized tool arguments (24 KB) and excessively long tool names; tool execution has a 45-second default cooperative deadline, and coroutine cancellation is represented as CANCELLED; pending approval waits are interruptible, so cancelling a task also releases the serialized approval slot.
+- Added 28 new regression tests across URL/DNS, file/ZIP limits, model-response/argument bounds, tool timeouts and cancellation.
+- Added comprehensive QA audit and explicit CI/device release gates in `docs/QA_AUDIT_0.18.0.md`.
+- Latest PR #27 Actions runs on the current source: APK build run 46191734268 and emulator smoke run 46191734210. Both jobs report runner_id=0, empty runner_name and zero steps; no build or test command ran. Both have runner_id=0, empty runner_name and zero steps. No Gradle/Kotlin/CMake task or JVM/instrumentation test execution is confirmed. APK build and tests remain unverified; no versionCode bump or release claim.
+- Remaining risks: local Master/Client HTTP is unencrypted; Full Access bypasses the app's own approval gate when explicitly enabled; Android platform restrictions and real-device validation remain.
+
 ## 0.17.2 agent and sync update
 - Bumped app version to 0.17.2-agent-sync / versionCode 23.
 
@@ -133,3 +145,33 @@ Do not label this a tested release until GitHub Actions completes successfully a
 - Warehouse foreground service checks the local HTTP server every 15 seconds and attempts restart after unexpected socket closure. Explicit owner Stop disables the watchdog; Android/OEM policies can still stop services.
 - Parser tests and agent JSON recovery tests added. Full Android CI and target-device microphone, voice, Accessibility, and two-phone tests remain release gates.
 - Android versionCode 24 / versionName 0.17.3-voice-control.
+
+
+## Voice-triggered screen recording — draft implementation
+- Added a two-stage voice flow: a screen-recording command asks for spoken yes/no confirmation; `да` arms a notification action.
+- The notification action opens Android's MediaProjection system consent UI. Recording is not started invisibly from the background.
+- Added a foreground MediaProjection + microphone service that writes MP4 video to the shared Movies/TwinAI gallery folder on Android 10+ (app-specific Movies folder on Android 9) and provides a stop action.
+- Foreground-service type selection now follows Android API availability: API 29 uses `mediaProjection` only, API 30+ uses `mediaProjection|microphone` for screen recording, and the voice service requests the microphone type only from API 30. Two JVM policy tests cover API 28–30.
+- The wake-word listener is paused before the recording service opens the microphone and is asked to resume after recording stops.
+- The first implementation captures microphone/ambient audio only; internal playback audio from other apps is not yet captured.
+- Unit/parser test added. The activity now requests microphone permission before opening the system screen-capture prompt and clears stale consent when permission is denied. The recorder uses the MediaProjection foreground-service type on Android 10+ and adds the microphone type only on Android 11+, validates that MediaRecorder actually stopped, and publishes completed files to the shared gallery on Android 10+. GitHub Actions build and emulator attempts for PR #27 report failure but expose no job steps or downloadable logs, so the cause is still unknown. Physical OPPO/Android device testing is required. Internal audio playback from other apps is not captured in this first version. Do not treat this feature as verified until CI and device checks pass.
+
+
+## Chat archive integrity hardening (unreleased)
+- `ChatArchive` no longer converts malformed JSON to an empty array; corrupt and oversized files fail closed and remain untouched.
+- Archive writes use a unique staging file and atomic replacement, with a compatibility fallback when atomic moves are unavailable.
+- Added explicit bounds: 20,000 records, 100,000 characters per message, 32 MB serialized archive, 1,000 recent results and 100 search results.
+- Four JVM regression tests added. Execution remains pending until a GitHub Actions runner is assigned.
+
+## Local JSON memory hardening (unreleased)
+- Added `BoundedJsonFile` for size/format-checked reads and staged atomic writes.
+- `LocalMemoryStore` is capped at 500 notes / 8 MB; `SkillLibrary` at 300 skills / 16 MB; `UserProfile` at 150 facts / 1 MB. Per-entry text limits are enforced.
+- Corrupt JSON is no longer silently replaced by empty data. Six regression tests cover CRUD/import/merge, limits and preservation of damaged originals.
+- Tests remain unexecuted until GitHub Actions assigns a runner.
+
+
+## KnowledgeBase and reproducible VIP source package (unreleased)
+- KnowledgeBase validates plain file names before sanitization, rejects path separators and canonical-path/symlink escapes, and caps storage at 500 files / 50 MB total / 2 MB per file.
+- Search is bounded by per-file and aggregate scan limits. Oversized input text is rejected instead of silently truncated.
+- Added five JVM regression tests for CRUD/search, traversal rejection, oversized text, file-count limits and symlinked directories. Test execution is still pending CI runner availability.
+- Added `.github/workflows/source-package.yml`: `git archive` creates `TwinAI_VIP.zip`, validates it with `unzip -t`, and uploads it as `TwinAI_VIP-source` artifact for 30 days. Latest package runs still fail before steps because no GitHub runner was assigned; no artifact is available yet.

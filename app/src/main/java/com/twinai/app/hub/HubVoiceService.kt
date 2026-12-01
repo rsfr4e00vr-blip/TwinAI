@@ -21,6 +21,8 @@ import com.twinai.app.connect.client.WarehouseTextModel
 class HubVoiceService : Service() {
     private var controller: HubVoiceController? = null
     @Volatile private var approvalRequest: ApprovalGate.Request? = null
+    @Volatile private var screenRecordingPending = false
+    @Volatile private var screenRecordingAccepted = false
     private val approvalListener: (ApprovalGate.Request?) -> Unit = { request ->
         approvalRequest = request
         val status = if (request == null) "Подтверждение завершено" else "Нужно разрешить действие: ${request.tool}"
@@ -30,6 +32,19 @@ class HubVoiceService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        val recordingPrefs = getSharedPreferences("twinai_screen_recording", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val pendingAge = now - recordingPrefs.getLong("pending_at", 0L)
+        val acceptedAge = now - recordingPrefs.getLong("accepted_at", 0L)
+        val wasAccepted = recordingPrefs.getBoolean("accepted", false)
+        val pendingLimit = if (wasAccepted) 120_000L else 30_000L
+        screenRecordingPending = recordingPrefs.getBoolean("pending", false) &&
+            pendingAge >= 0L && pendingAge <= pendingLimit
+        screenRecordingAccepted = screenRecordingPending &&
+            wasAccepted && acceptedAge >= 0L && acceptedAge <= 120_000L
+        if (!screenRecordingPending) {
+            recordingPrefs.edit().putBoolean("pending", false).putBoolean("accepted", false).apply()
+        }
         startInForeground()
         TwinCore.get(this).gate.addPendingListener(approvalListener)
         getSharedPreferences("twinai_voice_state", MODE_PRIVATE).edit()
@@ -47,7 +62,8 @@ class HubVoiceService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        val commandIntent = intent ?: return START_NOT_STICKY
+        when (commandIntent.action) {
             ACTION_STOP -> {
                 controller?.stopContinuous()
                 controller?.destroy()
@@ -61,6 +77,51 @@ class HubVoiceService : Service() {
                     .putString("status", "Подготавливаю запись трёх образцов голоса…")
                     .apply()
                 controller?.enrollOwner()
+            }
+            ACTION_SCREEN_RECORDING_START -> {
+                // Release the wake-word AudioRecord before the recorder opens the microphone.
+                val micReleased = controller?.stopContinuousAndWait() ?: true
+                if (!micReleased) {
+                    controller?.startContinuous()
+                    getSystemService(NotificationManager::class.java).notify(
+                        NOTIFICATION_ID, notification("Микрофон ещё занят голосовым движком. Повтори запуск записи через несколько секунд.")
+                    )
+                    return START_NOT_STICKY
+                }
+                screenRecordingPending = false
+                screenRecordingAccepted = false
+                getSharedPreferences("twinai_screen_recording", MODE_PRIVATE).edit()
+                    .putBoolean("pending", false).putBoolean("accepted", false).apply()
+                val projectionData: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+                    commandIntent.getParcelableExtra(ScreenRecordingService.EXTRA_RESULT_DATA, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    commandIntent.getParcelableExtra(ScreenRecordingService.EXTRA_RESULT_DATA)
+                }
+                val capture = Intent(this, ScreenRecordingService::class.java)
+                    .setAction(ScreenRecordingService.ACTION_START)
+                    .putExtra(ScreenRecordingService.EXTRA_RESULT_CODE, commandIntent.getIntExtra(ScreenRecordingService.EXTRA_RESULT_CODE, 0))
+                    .putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, projectionData)
+                try {
+                    startForegroundService(capture)
+                } catch (error: Throwable) {
+                    controller?.startContinuous()
+                    getSystemService(NotificationManager::class.java).notify(
+                        NOTIFICATION_ID, notification("Не удалось запустить запись: ${error.message ?: "ошибка Android"}")
+                    )
+                }
+            }
+            ACTION_SCREEN_RECORDING_RESUME -> {
+                controller?.startContinuous()
+            }
+            ACTION_SCREEN_RECORDING_CANCEL -> {
+                screenRecordingPending = false
+                screenRecordingAccepted = false
+                getSharedPreferences("twinai_screen_recording", MODE_PRIVATE).edit()
+                    .putBoolean("pending", false).putBoolean("accepted", false).apply()
+                getSystemService(NotificationManager::class.java).notify(
+                    NOTIFICATION_ID, notification("Запись экрана отменена.")
+                )
             }
             ACTION_APPROVE -> {
                 TwinCore.get(this).gate.answer(true)
@@ -79,7 +140,9 @@ class HubVoiceService : Service() {
     }
 
     private fun handleCommand(phrase: String): String {
-        val normalized = phrase.trim().lowercase()
+        val normalized = phrase.trim().lowercase().replace('ё', 'е')
+        val recordingReply = handleScreenRecordingVoiceCommand(normalized)
+        if (recordingReply != null) return recordingReply
         val settingsAction = when (normalized) {
             "открой настройки", "настройки" -> Settings.ACTION_SETTINGS
             "открой настройки wi-fi", "открой настройки wifi", "настройки wi-fi", "настройки wifi" -> Settings.ACTION_WIFI_SETTINGS
@@ -137,6 +200,64 @@ class HubVoiceService : Service() {
                 }
             }
         }.getOrElse { "Не удалось обработать голосовой запрос: ${it.message ?: "ошибка"}" }
+    }
+
+    /**
+     * Screen capture requires a visible Activity and fresh Android consent for every session.
+     * Voice confirmation therefore arms a notification action; it never starts capture invisibly.
+     */
+    private fun handleScreenRecordingVoiceCommand(normalized: String): String? {
+        val prefs = getSharedPreferences("twinai_screen_recording", MODE_PRIVATE)
+        val pendingAge = System.currentTimeMillis() - prefs.getLong("pending_at", 0L)
+        val pendingLimit = if (screenRecordingAccepted) 120_000L else 30_000L
+        if (screenRecordingPending && (pendingAge < 0L || pendingAge > pendingLimit)) {
+            screenRecordingPending = false
+            screenRecordingAccepted = false
+            prefs.edit().putBoolean("pending", false).putBoolean("accepted", false).apply()
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification("Запрос записи истёк. Скажи команду ещё раз."))
+            return "Время подтверждения истекло. Если нужна запись, попроси меня включить её ещё раз."
+        }
+        val yes = normalized.trimEnd('.', ',', '!', '?') in setOf("да", "ага", "подтверждаю", "разрешаю", "включай", "начинай")
+        val no = normalized.trimEnd('.', ',', '!', '?') in setOf("нет", "не надо", "отмена", "отмени", "не включай")
+        if (screenRecordingPending) {
+            if (yes) {
+                screenRecordingAccepted = true
+                prefs.edit().putBoolean("accepted", true).putLong("accepted_at", System.currentTimeMillis()).apply()
+                getSystemService(NotificationManager::class.java).notify(
+                    NOTIFICATION_ID,
+                    notification("Подтверждено. Нажми «Разрешить запись» в уведомлении — Android запросит доступ к экрану.")
+                )
+                return "Хорошо. Нажми «Разрешить запись» в уведомлении TwinAI. Android должен показать системное окно доступа к экрану."
+            }
+            if (no) {
+                screenRecordingPending = false
+                screenRecordingAccepted = false
+                prefs.edit().putBoolean("pending", false).putBoolean("accepted", false).apply()
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification("Запись экрана отменена."))
+                return "Запись отменена. Ничего не записываю."
+            }
+        }
+        val startRequest = listOf(
+            "включи запись экрана", "начни запись экрана", "запусти запись экрана",
+            "записывай экран", "включай запись экрана", "включи запись", "включай запись",
+            "начни запись", "запусти запись"
+        ).any { normalized.contains(it) }
+        if (!startRequest) return null
+        val notifications = getSystemService(NotificationManager::class.java)
+        val channelDisabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            notifications.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        if (!notifications.areNotificationsEnabled() || channelDisabled) {
+            return "Сначала включи уведомления TwinAI в настройках Android. Без кнопки в уведомлении Android не даст безопасно открыть разрешение на запись экрана."
+        }
+        screenRecordingPending = true
+        screenRecordingAccepted = false
+        prefs.edit().putBoolean("pending", true).putBoolean("accepted", false)
+            .putLong("pending_at", System.currentTimeMillis()).putLong("accepted_at", 0L).apply()
+        getSystemService(NotificationManager::class.java).notify(
+            NOTIFICATION_ID,
+            notification("Ожидаю голосовое подтверждение записи экрана.")
+        )
+        return "Записать экран со звуком микрофона? Скажи «да» или «нет»."
     }
 
     private fun directDeviceCommand(phrase: String): String? {
@@ -230,6 +351,13 @@ class HubVoiceService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(android.R.drawable.ic_media_pause, "Остановить", stopIntent)
+        if (screenRecordingAccepted) {
+            val recordIntent = PendingIntent.getActivity(
+                this, 7, Intent(this, ScreenCapturePermissionActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_menu_camera, "Разрешить запись", recordIntent)
+        }
         if (approvalRequest != null) {
             val approveIntent = PendingIntent.getService(
                 this, 3, Intent(this, HubVoiceService::class.java).setAction(ACTION_APPROVE),
@@ -247,9 +375,12 @@ class HubVoiceService : Service() {
 
     private fun startInForeground() {
         val n = notification("Запускаю локальный голосовой движок…")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else startForeground(NOTIFICATION_ID, n)
+        val foregroundType = ForegroundServiceTypePolicy.microphone(Build.VERSION.SDK_INT)
+        if (foregroundType != null) {
+            startForeground(NOTIFICATION_ID, n, foregroundType)
+        } else {
+            startForeground(NOTIFICATION_ID, n)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -271,6 +402,9 @@ class HubVoiceService : Service() {
         const val ACTION_ENROLL_OWNER = "com.twinai.app.hub.ENROLL_OWNER"
         const val ACTION_APPROVE = "com.twinai.app.hub.APPROVE"
         const val ACTION_DENY = "com.twinai.app.hub.DENY"
+        const val ACTION_SCREEN_RECORDING_START = "com.twinai.app.hub.START_SCREEN_RECORDING"
+        const val ACTION_SCREEN_RECORDING_CANCEL = "com.twinai.app.hub.CANCEL_SCREEN_RECORDING"
+        const val ACTION_SCREEN_RECORDING_RESUME = "com.twinai.app.hub.RESUME_AFTER_SCREEN_RECORDING"
         private const val CHANNEL_ID = "twinai_voice"
         private const val NOTIFICATION_ID = 7312
     }
