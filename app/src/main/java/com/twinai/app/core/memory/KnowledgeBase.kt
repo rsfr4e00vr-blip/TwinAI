@@ -102,11 +102,11 @@ class KnowledgeBase(private val dir: File) {
             if (scannedBytes + file.length() > MAX_SEARCH_BYTES) break
             scannedBytes += file.length()
             val content = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: continue
-            val tokens = WORD_PATTERN.findAll(normalize(content)).map { it.value }.toList()
-            if (tokens.none { it in queryTerms }) continue
+            val normalized = normalize(content)
+            val tokens = WORD_PATTERN.findAll(normalized).map { it.value }.toList()
             val firstMatch = queryTerms.firstNotNullOfOrNull { term ->
-                normalize(content).indexOf(term).takeIf { it >= 0 }
-            } ?: continue
+                normalized.indexOf(term).takeIf { it >= 0 }
+            } ?: 0
             val start = (firstMatch - 200).coerceAtLeast(0)
             documents += Document(
                 file.name,
