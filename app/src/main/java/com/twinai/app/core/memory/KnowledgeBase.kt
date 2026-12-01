@@ -92,7 +92,7 @@ class KnowledgeBase(private val dir: File) {
     fun search(query: String, limit: Int = 3): List<Hit> {
         val queryTerms = WORD_PATTERN.findAll(normalize(query))
             .map { it.value }.distinct().filterNot { it in STOP_TERMS }
-        if (queryTerms.isEmpty()) return emptyList()
+        if (queryTerms.size == 0) return emptyList()
 
         data class Document(val file: String, val content: String, val terms: List<String>, val snippet: String)
         val documents = ArrayList<Document>()
@@ -125,7 +125,7 @@ class KnowledgeBase(private val dir: File) {
         return documents.mapNotNull { document ->
             val counts = document.terms.groupingBy { it }.eachCount()
             val matched = queryTerms.filter { it in counts }
-            if (matched.isEmpty()) return@mapNotNull null
+            if (matched.size == 0) return@mapNotNull null
             val lengthNorm = K1 * (1.0 - B + B * document.terms.size / averageLength)
             val score = matched.sumOf { term ->
                 val tf = counts.getValue(term)
