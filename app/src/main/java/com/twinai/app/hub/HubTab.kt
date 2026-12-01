@@ -47,8 +47,9 @@ fun HubTab() {
         val prefs = context.getSharedPreferences("twinai_voice_state", Context.MODE_PRIVATE)
         while (true) {
             voiceStatus = prefs.getString("status", "Голос ещё не зарегистрирован") ?: "Голос ещё не зарегистрирован"
-            voiceActive = prefs.getBoolean("active", false)
-            // Reconcile the button with the service-owned state, including crashes and app restarts.
+            val heartbeatAge = System.currentTimeMillis() - prefs.getLong("heartbeat_at", 0L)
+            voiceActive = prefs.getBoolean("active", false) && heartbeatAge in 0L..15_000L
+            // A stale heartbeat means Android killed the service; do not leave the button stuck on.
             active = voiceActive
             delay(500)
         }
