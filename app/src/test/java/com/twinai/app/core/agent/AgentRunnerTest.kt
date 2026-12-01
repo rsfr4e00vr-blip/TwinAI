@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class AgentRunnerTest {
     private class ScriptedModel(private val responses: MutableList<String>) : TextModel {
@@ -156,4 +157,63 @@ class AgentRunnerTest {
         assertEquals(TaskStatus.CANCELLED, task.status)
         assertTrue(task.error.orEmpty().contains("отменено"))
     }
+
+    private class FlakyModel : TextModel {
+        override val label = "flaky-test-model"
+        var calls = 0
+        override fun isReady() = true
+        override fun complete(messages: List<ChatMessage>, onToken: (String) -> Unit): String {
+            calls++
+            if (calls < 3) throw IOException("Connection reset")
+            return """{"final":"Выполнено после восстановления связи"}"""
+        }
+    }
+
+    private class BadRequestModel : TextModel {
+        override val label = "bad-request-test-model"
+        var calls = 0
+        override fun isReady() = true
+        override fun complete(messages: List<ChatMessage>, onToken: (String) -> Unit): String {
+            calls++
+            throw IOException("llama-server HTTP 400")
+        }
+    }
+
+    @Test
+    fun retriesTransientModelConnectionBeforeAnyToolCanRun() = runBlocking {
+        val model = FlakyModel()
+        val policy = AgentModelRetryPolicy(jitter = { 0.0 })
+        val runner = AgentRunner(
+            model = model,
+            tools = ToolRegistry(emptyList()),
+            gate = ApprovalGate(),
+            context = { "" },
+            modelRetryPolicy = policy
+        )
+
+        val task = runner.run("Ответь после восстановления связи")
+
+        assertEquals(TaskStatus.SUCCEEDED, task.status)
+        assertEquals(3, model.calls)
+        assertEquals("Выполнено после восстановления связи", task.finalSummary)
+    }
+
+    @Test
+    fun doesNotRetryPermanentModelHttpClientErrors() = runBlocking {
+        val model = BadRequestModel()
+        val runner = AgentRunner(
+            model = model,
+            tools = ToolRegistry(emptyList()),
+            gate = ApprovalGate(),
+            context = { "" },
+            modelRetryPolicy = AgentModelRetryPolicy(jitter = { 0.0 })
+        )
+
+        val task = runner.run("Не повторяй ошибочный запрос")
+
+        assertEquals(TaskStatus.FAILED, task.status)
+        assertEquals(1, model.calls)
+        assertTrue(task.error.orEmpty().contains("HTTP 400"))
+    }
+
 }
