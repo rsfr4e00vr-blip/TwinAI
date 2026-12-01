@@ -26,6 +26,17 @@ class KnowledgeBaseTest {
     }
 
     @Test
+    fun searchRanksDocumentsByTermRelevance() {
+        val base = KnowledgeBase(temporary.newFolder("ranked-knowledge"))
+        base.save("incidental.txt", "Android phone notes mention Kotlin and a Gradle cache.")
+        base.save("project-guide.md", "Kotlin Android project architecture, Gradle build and test instructions.")
+
+        val result = base.search("Kotlin Android project Gradle", limit = 5)
+
+        assertEquals("project-guide.md", result.first().file)
+    }
+
+    @Test
     fun rejectsTraversalAndNestedPaths() {
         val dir = temporary.newFolder("safe-knowledge")
         val base = KnowledgeBase(dir)
