@@ -34,7 +34,10 @@ internal object PublicWebUrlPolicy {
      */
     internal fun connectionDns(
         resolver: (String) -> Array<InetAddress> = { InetAddress.getAllByName(it) }
-    ): Dns = Dns { hostname -> resolvePublicAddresses(hostname, resolver) }
+    ): Dns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+            resolvePublicAddresses(hostname, resolver)
+    }
 
     internal fun resolvePublicAddresses(
         hostname: String,
