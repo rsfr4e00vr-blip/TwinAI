@@ -4,6 +4,7 @@ import com.twinai.app.core.ai.ChatMessage
 import com.twinai.app.core.ai.OfflineModel
 import com.twinai.app.core.ai.TextModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -67,7 +68,24 @@ class AgentRunner(
     private val context: (String) -> String,
     private val personality: String = "Ты — TwinAI, персональная ИИ-помощница. Общайся дружелюбно, естественно и честно.",
     private val toolTimeoutMs: Long = AgentSafety.TOOL_TIMEOUT_MS,
+    private val modelRetryPolicy: AgentModelRetryPolicy = AgentModelRetryPolicy(),
 ) {
+    private suspend fun completeWithRetry(messages: List<ChatMessage>, onEvent: (String) -> Unit): String {
+        var retries = 0
+        while (true) {
+            try {
+                return model.complete(messages)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                val waitMs = modelRetryPolicy.delayFor(error, retries) ?: throw error
+                retries++
+                onEvent("Связь с моделью прервалась; повторная попытка $retries.")
+                delay(waitMs)
+            }
+        }
+    }
+
     private fun systemPrompt(): String = """
 $personality
 Ты работаешь в режиме выполнения задач. Отвечай ТОЛЬКО одним JSON-объектом, без другого текста.
@@ -97,7 +115,7 @@ ${tools.descriptions().joinToString("\n")}
             var formatRetries = 0
             for (i in 1..AgentSafety.MAX_STEPS_PER_TASK) {
                 taskContext.ensureActive()
-                val raw = model.complete(msgs)
+                val raw = completeWithRetry(msgs, onEvent)
                 taskContext.ensureActive()
                 when (val action = AgentJson.parse(raw)) {
                     is AgentAction.Final -> {
