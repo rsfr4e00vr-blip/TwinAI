@@ -108,23 +108,12 @@ class SkillLibrary internal constructor(private val file: File) {
     }
 
     @Synchronized
-    fun relevant(query: String, limit: Int = 5): List<JSONObject> {
-        val terms = query.lowercase()
-            .split(Regex("[^\\p{L}\\p{Nd}]+"))
-            .filter { it.length >= 3 }
-            .toSet()
-        if (terms.isEmpty()) return emptyList()
-        return list().map { skill ->
-            skill to terms.count { term ->
-                (skill.optString("name") + " " + skill.optString("tags") + " " +
-                    skill.optString("instructions")).lowercase().contains(term)
-            }
-        }
-            .filter { it.second > 0 }
-            .sortedByDescending { it.second }
-            .take(limit.coerceIn(1, MAX_SEARCH_RESULTS))
-            .map { it.first }
-    }
+    fun relevant(query: String, limit: Int = 5): List<JSONObject> =
+        SkillSearchRanker.rank(
+            skills = list(),
+            query = query,
+            limit = limit.coerceIn(1, MAX_SEARCH_RESULTS)
+        )
 
     private fun read(): JSONArray = BoundedJsonFile.readArray(file, MAX_FILE_BYTES)
 

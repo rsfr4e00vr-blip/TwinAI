@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   emulator-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Checkout
@@ -42,6 +42,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          disk-size: 2048M
           disable-animations: true
           script: |
             gradle --no-daemon :app:installDebug

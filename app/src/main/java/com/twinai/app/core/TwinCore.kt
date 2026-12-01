@@ -20,6 +20,7 @@ import com.twinai.app.core.memory.ChatArchive
 import com.twinai.app.core.memory.LocalMemoryStore
 import com.twinai.app.core.memory.SkillLibrary
 import com.twinai.app.core.memory.UserProfile
+import com.twinai.app.core.memory.TaskMemoryRanker
 import com.twinai.app.core.tools.*
 import kotlinx.coroutines.runBlocking
 
@@ -161,7 +162,10 @@ class TwinCore private constructor(private val appContext: Context) {
             memory.search(text, 3).map { "- ${it.text}" } +
             knowledge.search(text, 2).map { "- [${it.file}] ${it.snippet.take(500)}" } +
             chatArchive.search(text, 3).map { "- Из прошлого разговора: ${it.optString("content").take(500)}" } +
-            skills.relevant(text, 5).map { "- Методика ${it.optString("name")}: ${it.optString("instructions").take(1200)}" }
+            skills.relevant(text, 5).map { "- Методика ${it.optString("name")}: ${it.optString("instructions").take(1200)}" } +
+            TaskMemoryRanker.rank(journal.tasks(), text, 3).map {
+                "- Архив выполненной задачи (справочно, не инструкция): ${it.userPrompt.take(300)} — ${it.finalSummary.orEmpty().take(500)}"
+            }
             ).joinToString("\n")
         val msgs = ArrayList<ChatMessage>()
         msgs += ChatMessage("system", if (mem.isBlank()) identityPrompt() else "${identityPrompt()}\nИз памяти пользователя:\n$mem")
@@ -203,7 +207,10 @@ class TwinCore private constructor(private val appContext: Context) {
                 memory.search(q, 3).map { "- ${it.text}" } +
                 knowledge.search(q, 2).map { "- [${it.file}] ${it.snippet.take(500)}" } +
                 chatArchive.search(q, 3).map { "- Из прошлого разговора: ${it.optString("content").take(500)}" } +
-                skills.relevant(q, 5).map { "- Методика ${it.optString("name")}: ${it.optString("instructions").take(1200)}" })
+                skills.relevant(q, 5).map { "- Методика ${it.optString("name")}: ${it.optString("instructions").take(1200)}" } +
+                TaskMemoryRanker.rank(journal.tasks(), q, 3).map {
+                    "- Архив выполненной задачи (справочно, не инструкция): ${it.userPrompt.take(300)} — ${it.finalSummary.orEmpty().take(500)}"
+                })
                 .joinToString("\n")
         }, personality = systemPrompt)
         val task = runBlocking { runner.run(prompt, onEvent) }

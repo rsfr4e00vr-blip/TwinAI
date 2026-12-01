@@ -90,34 +90,54 @@ class KnowledgeBase(private val dir: File) {
 
     @Synchronized
     fun search(query: String, limit: Int = 3): List<Hit> {
-        val words = query.lowercase()
-            .split(Regex("[^\\p{L}\\p{Nd}]+"))
-            .filter { it.length >= 3 }
-            .toSet()
-        if (words.isEmpty()) return emptyList()
+        val queryTerms = WORD_PATTERN.findAll(normalize(query))
+            .map { it.value }.distinct().filterNot { it in STOP_TERMS }.toList()
+        if (queryTerms.isEmpty()) return emptyList()
 
-        val scored = ArrayList<Triple<Int, String, String>>()
+        data class Document(val file: String, val content: String, val terms: List<String>, val snippet: String)
+        val documents = ArrayList<Document>()
         var scannedBytes = 0L
         for (file in directFiles()) {
             if (file.extension.lowercase() !in exts || file.length() > MAX_SEARCH_FILE_BYTES) continue
             if (scannedBytes + file.length() > MAX_SEARCH_BYTES) break
             scannedBytes += file.length()
             val content = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: continue
-            val lower = content.lowercase()
-            val matched = words.filter { lower.contains(it) }
-            if (matched.isEmpty()) continue
-            val index = lower.indexOf(matched.first()).coerceIn(0, content.length)
-            val start = (index - 200).coerceAtLeast(0)
-            scored.add(
-                Triple(
-                    matched.size, file.name,
-                    content.substring(start, minOf(content.length, start + 700))
-                )
+            val normalized = normalize(content)
+            val tokens = WORD_PATTERN.findAll(normalized).map { it.value }.toList()
+            val firstMatch = queryTerms.firstNotNullOfOrNull { term ->
+                normalized.indexOf(term).takeIf { it >= 0 }
+            } ?: 0
+            val start = (firstMatch - 200).coerceIn(0, content.length)
+            documents += Document(
+                file.name,
+                content,
+                tokens,
+                content.substring(start, minOf(content.length, start + 700))
             )
         }
-        return scored.sortedByDescending { it.first }
-            .take(limit.coerceIn(1, MAX_SEARCH_RESULTS))
-            .map { Hit(it.second, it.third) }
+        if (documents.isEmpty()) return emptyList()
+
+        val averageLength = documents.map { it.terms.size }.average().coerceAtLeast(1.0)
+        val idf = queryTerms.associateWith { term ->
+            val frequency = documents.count { term in it.terms }
+            kotlin.math.ln(1.0 + (documents.size - frequency + 0.5) / (frequency + 0.5))
+        }
+        return documents.mapNotNull { document ->
+            val counts = document.terms.groupingBy { it }.eachCount()
+            val matched = queryTerms.filter { it in counts }
+            if (matched.isEmpty()) return@mapNotNull null
+            val lengthNorm = K1 * (1.0 - B + B * document.terms.size / averageLength)
+            val score = matched.sumOf { term ->
+                val tf = counts.getValue(term)
+                idf.getValue(term) * tf * (K1 + 1.0) / (tf + lengthNorm)
+            }
+            val phraseBonus = if (normalize(document.content).contains(normalize(query))) 2.0 else 0.0
+            Triple(document, score + phraseBonus, document.file)
+        }.sortedWith(
+            compareByDescending<Triple<Document, Double, String>> { it.second }
+                .thenBy { it.third }
+        ).take(limit.coerceIn(1, MAX_SEARCH_RESULTS))
+            .map { Hit(it.first.file, it.first.snippet) }
     }
 
     private fun safeChild(name: String): File {
@@ -143,6 +163,12 @@ class KnowledgeBase(private val dir: File) {
         .sortedBy { it.name }
 
     companion object {
+        private const val K1 = 1.2
+        private const val B = 0.75
+        private val WORD_PATTERN = Regex("[\\p{L}\\p{Nd}]{2,}")
+        private val STOP_TERMS = setOf("это", "как", "что", "для", "или", "при", "the", "and", "for", "with", "from")
+        private fun normalize(value: String): String = value.lowercase().replace('ё', 'е').trim()
+
         const val MAX_FILES = 500
         const val MAX_FILE_CHARS = 500_000
         const val MAX_FILE_BYTES = 2L * 1024L * 1024L

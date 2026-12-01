@@ -105,19 +105,12 @@ class LocalMemoryStore internal constructor(private val file: File) {
 
     /** Keyword relevance search; semantic/vector search is not implemented yet. */
     fun search(query: String, limit: Int = 5): List<MemoryNote> {
-        val words = query.lowercase()
-            .split(Regex("[^\\p{L}\\p{Nd}]+"))
-            .filter { it.length >= 3 }
-            .toSet()
-        if (words.isEmpty()) return emptyList()
-        return list(MAX_NOTES).map { note ->
-            val lower = note.text.lowercase()
-            note to words.count { word -> lower.contains(word.take(maxOf(3, word.length - 2))) }
-        }
-            .filter { it.second > 0 }
-            .sortedByDescending { it.second }
-            .take(limit.coerceIn(1, MAX_SEARCH_RESULTS))
-            .map { it.first }
+        if (query.isBlank()) return emptyList()
+        return MemorySearchRanker.rank(
+            notes = list(MAX_NOTES),
+            query = query,
+            limit = limit.coerceIn(1, MAX_SEARCH_RESULTS)
+        )
     }
 
     private fun read(): JSONArray = BoundedJsonFile.readArray(file, MAX_FILE_BYTES)

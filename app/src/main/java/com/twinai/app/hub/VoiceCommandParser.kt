@@ -32,7 +32,7 @@ internal object VoiceCommandParser {
         "мне нужно, чтобы ты ", "мне нужно чтобы ты ", "мне надо, чтобы ты ", "мне надо чтобы ты ",
         "можешь ли ты ", "сможешь ли ты ",
         "пожалуйста, выполни ", "выполни задачу: ", "поставь задачу: "
-    )
+    ).sortedByDescending { it.length }
 
     fun shouldStartConversation(phrase: String): Boolean {
         val normalized = phrase.trim().lowercase().replace('ё', 'е')
