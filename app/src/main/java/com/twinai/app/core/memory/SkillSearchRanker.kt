@@ -15,6 +15,11 @@ internal object SkillSearchRanker {
     private const val NAME_WEIGHT = 3
     private const val TAG_WEIGHT = 2
     private val wordPattern = Regex("[\\p{L}\\p{Nd}]{2,}")
+    private val russianInflectionSuffixes = listOf(
+        "иями", "ями", "ами", "ого", "ему", "ому", "ее", "ие", "ые", "ое",
+        "ей", "ий", "ый", "ой", "ая", "яя", "ую", "юю", "ам", "ям", "ах",
+        "ях", "ов", "ев", "ом", "ем", "а", "я", "ы", "и", "е", "у", "ю", "о"
+    )
     private val stopTerms = setOf(
         "это", "как", "что", "для", "или", "при", "мне", "мой", "моя", "мои",
         "the", "and", "for", "with", "from", "that", "this", "you", "your"
@@ -62,7 +67,18 @@ internal object SkillSearchRanker {
     }
 
     private fun terms(value: String): List<String> =
-        wordPattern.findAll(normalize(value)).map { it.value }.toList()
+        wordPattern.findAll(normalize(value)).map { stemRussian(it.value) }.toList()
+
+    /**
+     * Small conservative suffix normalizer: it handles common Russian case/number endings
+     * (e.g. "склада" -> "склад") without changing the stored text or returned JSON.
+     */
+    private fun stemRussian(token: String): String {
+        if (token.length < 5 || token.any { it !in 'а'..'я' }) return token
+        val suffix = russianInflectionSuffixes.firstOrNull { token.endsWith(it) } ?: return token
+        val stem = token.dropLast(suffix.length)
+        return if (stem.length >= 3) stem else token
+    }
 
     private fun normalize(value: String): String =
         value.lowercase().replace('ё', 'е').trim()
