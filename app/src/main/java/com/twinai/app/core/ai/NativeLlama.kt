@@ -46,7 +46,8 @@ class NativeLlama(private val modelFile: File, private val contextSize: Int = 20
                 }
                 append("<|im_start|>assistant\n")
             }
-            generate(prompt, 512, Consumer { chunk -> if (chunk.isNotEmpty()) onToken(chunk) })
+            val generated = generate(prompt, 512, Consumer { chunk -> if (chunk.isNotEmpty()) onToken(chunk) })
+            NativeGenerationValidator.requireComplete(generated)
         }
 
     fun close() = synchronized(runtimeLock) {
@@ -57,5 +58,18 @@ class NativeLlama(private val modelFile: File, private val contextSize: Int = 20
                 loadedModelPath = null
             }
         }
+    }
+}
+
+
+/** Reject JNI diagnostic sentinels and empty output instead of treating them as model replies. */
+internal object NativeGenerationValidator {
+    fun requireComplete(output: String): String {
+        if (output.startsWith("[TwinAI:") && output.endsWith("]")) {
+            val detail = output.removePrefix("[TwinAI:").removeSuffix("]").trim()
+            throw IllegalStateException(detail.ifBlank { "llama.cpp generation failed." })
+        }
+        if (output.isBlank()) throw IllegalStateException("llama.cpp returned an empty response.")
+        return output
     }
 }
