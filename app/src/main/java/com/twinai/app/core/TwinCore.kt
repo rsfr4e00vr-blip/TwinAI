@@ -23,6 +23,7 @@ import com.twinai.app.core.memory.UserProfile
 import com.twinai.app.core.memory.TaskMemoryRanker
 import com.twinai.app.core.tools.*
 import kotlinx.coroutines.runBlocking
+import java.io.IOException
 
 /** The single TwinAI brain shared by the UI, voice service and remote Client devices. */
 class TwinCore private constructor(private val appContext: Context) {
@@ -172,6 +173,7 @@ class TwinCore private constructor(private val appContext: Context) {
         msgs.addAll(history.takeLast(10))
         msgs += ChatMessage("user", text)
         val answer = m.complete(msgs, onToken)
+        if (answer.isBlank()) throw IOException("Модель вернула пустой ответ.")
         history += ChatMessage("user", text)
         history += ChatMessage("assistant", answer)
         chatArchive.append(conversationId, "user", text)
