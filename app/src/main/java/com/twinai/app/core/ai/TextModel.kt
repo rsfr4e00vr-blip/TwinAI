@@ -55,6 +55,7 @@ class LlamaServerModel(private val baseUrl: String) : TextModel {
             c.disconnect()
         }
     }
+}
 
 /** Strict reader for OpenAI-compatible llama-server SSE responses. */
 internal object LlamaSseResponse {
