@@ -237,17 +237,23 @@ class MasterClient(context: Context) {
                 throw IOException("HTTP $code ${errorBody.take(160)}")
             }
             val sb = StringBuilder()
+            var receivedDone = false
             c.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
                 for (line in lines) {
                     if (!line.startsWith("data:")) continue
                     val o = runCatching { JSONObject(line.removePrefix("data:").trim()) }.getOrNull() ?: continue
                     if (o.has("error")) throw IOException(o.getString("error"))
-                    if (o.optBoolean("done")) break
+                    if (o.optBoolean("done")) {
+                        receivedDone = true
+                        break
+                    }
                     val t = o.optString("t")
                     if (t.isNotEmpty()) { sb.append(t); onToken(t) }
                 }
             }
-            return sb.toString()
+            if (!receivedDone) throw IOException("Склад завершил поток до подтверждения ответа.")
+            return sb.toString().takeIf { it.isNotBlank() }
+                ?: throw IOException("Склад вернул пустой ответ.")
         } finally {
             c.disconnect()
         }
